@@ -728,9 +728,9 @@ const icon = name => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="c
 const app = document.querySelector('#app');
 const topTools = document.querySelector('#top-tools');
 const announcement = document.querySelector('#announcement');
-const recordPrefix = 'pix-token:result:v1:';
-const tabKey = 'pix-token:tab:v1';
-const uploadPrefix = 'pix-token:upload:v1:';
+const recordPrefix = 'pix-token:sus:result:v1:';
+const tabKey = 'pix-token:sus:tab:v1';
+const uploadPrefix = 'pix-token:sus:upload:v1:';
 const onlineVersion = /^https?:$/.test(location.protocol);
 const steps = ['App bancário','Maquininha','Questionário'];
 const scenarios = {
@@ -740,16 +740,29 @@ const scenarios = {
   confirm:'Conferência da compra', processing:'Processamento', paid:'Pagamento aprovado',
   survey:'Questionário', done:'Teste enviado'
 };
-const ease = ['Muito difícil','Difícil','Nem fácil nem difícil','Fácil','Muito fácil'];
-const clarity = ['Nada claro','Pouco claro','Razoavelmente claro','Claro','Muito claro'];
-const confidence = ['Nada confiante','Pouco confiante','Razoavelmente confiante','Confiante','Muito confiante'];
-const questions = [
-  {title:'Foi fácil configurar o Pix Token no app?', options:ease},
-  {title:'Quão claro foi o que você devia fazer depois de gerar o token?', options:clarity},
-  {title:'Foi fácil inserir o token na maquininha?', options:ease},
-  {title:'Quão confiante você ficou para usar o Pix Token sem o celular na hora de pagar?', options:confidence},
-  {title:'O que você mudaria nessa jornada?', options:null}
+// SUS em português do Brasil, Lourenço, Valentim e Lopes (2022), Tabela 1.
+const instrument = 'sus-br-2022';
+const responseOptions = [
+  'Discordo fortemente','Discordo','Nem concordo nem discordo','Concordo','Concordo fortemente'
 ];
+const questions = [
+  'Eu acho que gostaria de usar esse sistema frequentemente.',
+  'Eu achei esse sistema desnecessariamente complexo.',
+  'Eu achei esse sistema fácil de usar.',
+  'Eu achei que precisaria de ajuda de uma pessoa técnica para ser capaz de usar esse sistema.',
+  'Eu achei que as várias funções desse sistema foram bem integradas.',
+  'Eu acho que o sistema apresenta muita inconsistência.',
+  'Eu imagino que a maioria das pessoas pode aprender a usar esse sistema rapidamente.',
+  'Eu achei esse sistema muito pesado para usar.',
+  'Eu me senti muito seguro usando o sistema.',
+  'Eu precisei aprender muitas coisas antes que pudesse utilizar esse sistema.'
+];
+const isRating = value => Number.isInteger(value) && value >= 1 && value <= 5;
+function susScore(record) {
+  const {answers} = record;
+  if (record.status !== 'concluido' || answers.length !== questions.length || !answers.every(isRating)) return null;
+  return 2.5 * answers.reduce((total,value,index) => total + (index%2 === 0 ? value-1 : 5-value),0);
+}
 let view = 'intro';
 let current = null;
 let active = false;
@@ -920,7 +933,7 @@ function start(name) {
     id:nowId(), name, status:'em andamento', stage:'home', startedAt:timestamp, updatedAt:timestamp,
     bankAt:null, terminalAt:null, paidAt:null, surveyAt:null, endedAt:null,
     token:'482731', config:{amount:'',limit:0,minutes:0,uses:0}, authorization:null, archived:[], idErrors:0, canceledPayments:0,
-    wrong:0, retries:0, checks:0, review:0, page:0, answers:[null,null,null,null,''],
+    wrong:0, retries:0, checks:0, review:0, instrument, page:0, answers:Array(questions.length).fill(null),
     trail:[{stage:'home',at:timestamp}]
   };
   draftEntry = '';
@@ -962,7 +975,7 @@ function overviewCard(symbol,title,text) {
 function intro() {
   return `<section class="hero" aria-labelledby="intro-title">
     <div class="intro">
-      <p class="eyebrow">${icon('survey')} Teste de usabilidade · cerca de 6 min</p>
+      <p class="eyebrow">${icon('survey')} Teste de usabilidade · cerca de 7 min</p>
       <h1 id="intro-title" tabindex="-1">Pague com Pix Token</h1>
       <p class="lead">Imagine que vai sair para correr sem o celular. Antes de sair, prepare um Pix Token no app bancário. Depois, simule uma compra de <strong>R$ 35,00</strong> no Café do Parque usando a maquininha.</p>
       <form id="intake" aria-describedby="intro-privacy">
@@ -983,7 +996,7 @@ function intro() {
   <section class="overview" aria-label="Etapas do teste">
     ${overviewCard('phone','App bancário','Gere o Pix Token')}
     ${overviewCard('reader','Maquininha','Use o token na compra simulada')}
-    ${overviewCard('survey','Questionário','Responda a cinco perguntas rápidas')}
+    ${overviewCard('survey','Questionário','Avalie o sistema com 10 afirmações')}
   </section>`;
 }
 function stepper(index) {
@@ -1240,19 +1253,18 @@ function survey() {
     return `${stepper(2)}<section class="center-card" aria-labelledby="device-title">${endConfirmation()}</section>`;
   }
   const index = current.page;
-  const q = questions[index];
   const answer = current.answers[index];
   return `${stepper(2)}<section class="center-card" aria-labelledby="stage-title">
-    <p class="eyebrow">Etapa 3 de 3</p><h2 id="stage-title" tabindex="-1">Questionário</h2>
-    <p class="hint">Pergunta ${index+1} de ${questions.length}</p>
+    <p class="eyebrow">Etapa 3 de 3 · Escala SUS</p><h2 id="stage-title" tabindex="-1">Afirmação ${index+1} de ${questions.length}</h2>
+    <p class="hint">Indique seu grau de concordância considerando a experiência completa com o Pix Token.</p>
     <progress value="${index+1}" max="${questions.length}" aria-label="Progresso do questionário"></progress>
     <form id="survey" novalidate>
-      <fieldset><legend>${q.title}</legend>
-      ${q.options ? `<div class="options">${q.options.map((option,i) => `<label class="option"><input type="radio" name="answer" value="${i+1}" ${answer === i+1 ? 'checked' : ''}>${option}</label>`).join('')}</div>`
-        : `<label class="sr-only" for="feedback">Comentário opcional</label><textarea id="feedback" name="answer" maxlength="1200" placeholder="Comentário opcional" aria-describedby="feedback-hint">${escapeHtml(answer)}</textarea><p class="hint" id="feedback-hint">Evite incluir dados pessoais ou bancários.</p>`}
+      <fieldset><legend>${questions[index]}</legend>
+      <div class="options">${responseOptions.map((option,i) =>
+        `<label class="option"><input type="radio" name="answer" value="${i+1}" ${answer === i+1 ? 'checked' : ''}>${option}</label>`).join('')}</div>
       </fieldset><p class="error" id="survey-error" role="alert" hidden></p>
       <div class="actions">${index > 0 ? '<button class="btn alt" type="button" data-action="previous-question">Voltar</button>' : '<span></span>'}
-      <button class="btn">${index === questions.length-1 ? 'Enviar respostas' : 'Próxima pergunta'} ${icon('arrow')}</button></div>
+      <button class="btn">${index === questions.length-1 ? 'Enviar respostas' : 'Próxima afirmação'} ${icon('arrow')}</button></div>
     </form>
   </section>`;
 }
@@ -1274,7 +1286,7 @@ function validAuthorization(token) {
 }
 function validRecord(r) {
   if (!r || typeof r !== 'object' || !/^[0-9a-f]{32}$/.test(r.id)
-      || typeof r.name !== 'string' || !r.name.trim() || r.name.length > 60
+      || typeof r.name !== 'string' || !r.name.trim() || r.name.length > 60 || r.instrument !== instrument
       || !Object.hasOwn(statuses,r.status) || !Object.hasOwn(scenarios,r.stage)
       || !/^[0-9]{6}$/.test(r.token)) return false;
   const goodTime = t => Number.isSafeInteger(t) && t >= r.startedAt && t <= 8640000000000000;
@@ -1288,14 +1300,13 @@ function validRecord(r) {
     && (r.authorization === null || validAuthorization(r.authorization))
     && Array.isArray(r.archived) && r.archived.every(validAuthorization)
     && Array.isArray(r.answers) && r.answers.length === questions.length
-    && r.answers.slice(0,4).every(a => a === null || Number.isInteger(a) && a >= 1 && a <= 5)
-    && typeof r.answers[4] === 'string' && r.answers[4].length <= 1200
+    && r.answers.every(a => a === null || isRating(a))
     && Array.isArray(r.trail) && r.trail.length > 0
     && r.trail.every(step => step && Object.hasOwn(scenarios,step.stage) && goodTime(step.at))
     && (r.status === 'em andamento' ? r.endedAt === null : r.endedAt !== null)
     && (!['generated','terminal','identification','entry','confirm','processing','paid','survey','done'].includes(r.stage) || r.authorization !== null)
     && (r.status !== 'concluido' || (r.stage === 'done' && r.bankAt !== null && r.terminalAt !== null
-      && r.paidAt !== null && r.surveyAt !== null && r.answers.slice(0,4).every(a => a !== null)));
+      && r.paidAt !== null && r.surveyAt !== null && r.answers.every(isRating)));
 }
 function duration(r,start,end) {
   return r[start] === null || r[end] === null ? NaN : Math.max(0,r[end] - r[start]);
@@ -1314,10 +1325,11 @@ function dashboard() {
   const completed = records.filter(r => r.status === 'concluido');
   const total = records.length;
   const paid = records.filter(r => r.paidAt !== null);
-  const surveys = completed.length;
+  const scores = completed.map(susScore).filter(score=>score !== null);
+  const surveys = scores.length;
   const conversion = total ? `${Math.round(surveys / total * 100)}%` : '—';
   return `<section class="dashboard" aria-labelledby="stage-title">
-    <div class="dash-head"><div><p class="eyebrow">Área administrativa</p><h2 id="stage-title" tabindex="-1">Resultados do teste</h2><p class="hint">Inclui os resultados recebidos online e os registros locais ou importados neste navegador.</p></div>
+    <div class="dash-head"><div><p class="eyebrow">Área administrativa</p><h2 id="stage-title" tabindex="-1">Resultados do teste SUS</h2><p class="hint">Escala de Usabilidade de Sistema em português do Brasil. Os registros são desta versão do questionário.</p></div>
       <div class="actions dash-actions">
         <button class="btn alt" data-action="refresh-results" ${adminLoading ? 'disabled' : ''}>${icon('refresh')} Atualizar resultados</button>
         <input type="file" id="import-file" accept="application/json,.json" hidden>
@@ -1343,19 +1355,20 @@ function dashboard() {
         ${bar('Concluíram a compra',paid.length,total,paid.length)}
         ${bar('Enviaram respostas',surveys,total,surveys)}
       </section>
-      <section class="panel"><h3>Notas médias do questionário</h3><p class="hint">Escala de 1 a 5 · ${surveys} teste(s) concluído(s)</p>
-        ${['Configurar o Pix Token','Troca de dispositivo','Digitar o token','Confiança sem o celular'].map((label,i)=>{
-          const value = average(completed.map(r => r.answers[i]));
-          return bar(label,Number.isFinite(value) ? value : 0,5,decimal(value));
-        }).join('')}
+      <section class="panel"><h3>Pontuação SUS</h3>
+        <p class="hint">${scores.length} questionário(s) completo(s) · escala de 0 a 100 pontos</p>
+        ${bar('Média',scores.length ? average(scores) : 0,100,decimal(average(scores)))}
+        ${bar('Mínimo',scores.length ? Math.min(...scores) : 0,100,scores.length ? decimal(Math.min(...scores)) : '—')}
+        ${bar('Máximo',scores.length ? Math.max(...scores) : 0,100,scores.length ? decimal(Math.max(...scores)) : '—')}
+        <p class="hint" style="margin-top:12px">A pontuação é calculada com os 10 itens e expressa em pontos.</p>
       </section>
     </div>
     <section class="panel"><h3>Sessões individuais</h3>
     ${total ? `<div class="table-wrap" tabindex="0" aria-label="Tabela de sessões"><table>
-      <thead><tr><th scope="col">Participante</th><th scope="col">Início</th><th scope="col">Status</th><th scope="col">Última etapa</th><th scope="col">Tempo da compra</th><th scope="col">Erros de código</th><th scope="col"><span class="sr-only">Ações</span></th></tr></thead>
+      <thead><tr><th scope="col">Participante</th><th scope="col">Início</th><th scope="col">Status</th><th scope="col">Última etapa</th><th scope="col">Tempo da compra</th><th scope="col">Erros de código</th><th scope="col">SUS</th><th scope="col"><span class="sr-only">Ações</span></th></tr></thead>
       <tbody>${records.map(r=>`<tr><td><strong>${escapeHtml(r.name)}</strong><br><small>${shortId(r.id)}</small></td>
         <td>${stamp(r.startedAt)}</td><td><span class="status-pill ${r.status === 'concluido' ? '' : 'pending'}">${statuses[r.status]}</span></td>
-        <td>${scenarios[r.stage]}</td><td>${elapsed(duration(r,'startedAt','paidAt'))}</td><td>${r.wrong}</td>
+        <td>${scenarios[r.stage]}</td><td>${elapsed(duration(r,'startedAt','paidAt'))}</td><td>${r.wrong}</td><td>${susScore(r) === null ? '—' : decimal(susScore(r))}</td>
         <td><button class="link" data-action="details" data-id="${r.id}" aria-label="Ver detalhes do registro ${shortId(r.id)}">Detalhes</button></td></tr>`).join('')}</tbody>
     </table></div>` : '<p class="hint">Os registros vão aparecer aqui depois que alguém iniciar um teste ou quando você importar um arquivo.</p>'}
     </section>
@@ -1368,6 +1381,7 @@ function detail(record) {
     <h2 id="stage-title" tabindex="-1">Registro ${shortId(record.id)}</h2>
     <dl class="detail-grid">
     ${info('Participante',escapeHtml(record.name))}${info('Status',statuses[record.status])}
+    ${info('Pontuação SUS',susScore(record) === null ? 'Questionário incompleto' : decimal(susScore(record))+' / 100')}
     ${info('App bancário',elapsed(duration(record,'startedAt','bankAt')))}
     ${info('Maquininha',elapsed(duration(record,'terminalAt','paidAt')))}
     ${info('Questionário',record.status === 'concluido' ? elapsed(duration(record,'surveyAt','endedAt')) : '—')}
@@ -1377,7 +1391,7 @@ function detail(record) {
     ${info('Outras opções tocadas no app ou na maquininha',record.retries)}
     ${record.authorization ? info('Configuração do último token',`${currency(record.authorization.limit)} · ${validityLabel(record.authorization.minutes)} · ${useLabel(record.authorization.uses)}`) : ''}
   </dl><h3>Respostas</h3>
-  <ol class="responses">${questions.map((q,i)=>`<li><strong>${q.title}</strong><p>${escapeHtml(q.options ? q.options[(record.answers[i] || 0)-1] || 'Sem resposta' : record.answers[i] || 'Sem comentário')}</p></li>`).join('')}</ol>
+  <ol class="responses">${questions.map((item,i)=>`<li><strong>${item}</strong><p>${responseOptions[(record.answers[i] || 0)-1] || 'Sem resposta'}</p></li>`).join('')}</ol>
   <details><summary>Etapas visitadas</summary><ol>${record.trail.map(step => `<li>${scenarios[step.stage]} · ${elapsed(step.at-record.startedAt)}</li>`).join('')}</ol></details>
   </section>`;
 }
@@ -1458,8 +1472,9 @@ async function refreshResults() {
     const rows = [];
     let after = null;
     do {
-      const params = after ? '?after=' + encodeURIComponent(after) : '';
-      const response = await fetch('/api/results'+params,{
+      const params = new URLSearchParams({instrument});
+      if (after) params.set('after',after);
+      const response = await fetch('/api/results?'+params,{
         headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(12000)
       });
       if (token !== adminAccessToken) return;
@@ -1500,29 +1515,29 @@ function download(filename,type,body) {
   setTimeout(() => URL.revokeObjectURL(url),1500);
 }
 function exportJson(records,name) {
-  download(name,'application/json',JSON.stringify({format:'pix-token-usabilidade',version:1,records},null,2));
+  download(name,'application/json',JSON.stringify({format:'pix-token-sus',version:1,records},null,2));
 }
 function exportCsv() {
   const header = ['ID','Participante','Status','Início','Última etapa','Tempo app (s)','Tempo maquininha (s)',
-    'Tempo compra (s)','Erros de código','Erros de identificação','Código incompleto','Consultas ao token','Outras opções','Operações canceladas',
-    ...questions.map(q=>q.title)];
+    'Tempo compra (s)','Erros de código','Erros de identificação','Código incompleto','Consultas ao token','Outras opções','Operações canceladas','Pontuação SUS (0–100)',
+    ...questions.map((item,i)=>`SUS ${i+1} · ${item}`)];
   const secs = n => Number.isFinite(n) ? Math.round(n/1000) : '';
   const lines = readRecords().map(r => [r.id,r.name,statuses[r.status],new Date(r.startedAt).toISOString(),scenarios[r.stage],
     secs(duration(r,'startedAt','bankAt')),secs(duration(r,'terminalAt','paidAt')),secs(duration(r,'startedAt','paidAt')),
-    r.wrong,r.idErrors,r.checks,r.review,r.retries,r.canceledPayments,...r.answers]);
+    r.wrong,r.idErrors,r.checks,r.review,r.retries,r.canceledPayments,susScore(r),...r.answers]);
   const cell = value => {
     const text = String(value ?? '');
     const safe = /^[\s\u0000-\u001f]*[=+@-]/u.test(text) || /^[\t\r\n]/u.test(text) ? "'" + text : text;
     return '"' + safe.replaceAll('"','""') + '"';
   };
-  download('pix-token-resultados.csv','text/csv;charset=utf-8','\uFEFF'+[header,...lines].map(row=>row.map(cell).join(';')).join('\r\n'));
+  download('pix-token-sus-resultados.csv','text/csv;charset=utf-8','\uFEFF'+[header,...lines].map(row=>row.map(cell).join(';')).join('\r\n'));
 }
 async function importResults(file) {
   if (!file) return;
   try {
     if (file.size > 10_000_000) throw new Error('size');
     const data = JSON.parse(await file.text());
-    if (data?.format !== 'pix-token-usabilidade' || data.version !== 1 || !Array.isArray(data.records)
+    if (data?.format !== 'pix-token-sus' || data.version !== 1 || !Array.isArray(data.records)
         || data.records.some(r => !validRecord(r))) throw new Error('format');
     if (!active || view !== 'admin') return;
     const existing = new Map(readRecords().map(r=>[r.id,r]));
@@ -1536,7 +1551,7 @@ async function importResults(file) {
     }
     adminNotice = count ? `${count} registro(s) importado(s) ou atualizado(s).` : 'O arquivo não trouxe registros novos.';
   } catch {
-    if (active && view === 'admin') adminNotice = 'Arquivo inválido ou acima de 10 MB. Selecione um JSON exportado pelo Pix Token.';
+    if (active && view === 'admin') adminNotice = 'Arquivo inválido ou acima de 10 MB. Selecione um JSON exportado pela versão SUS do Pix Token.';
   }
   if (active && view === 'admin') render();
 }
@@ -1796,7 +1811,7 @@ document.addEventListener('click', event => {
     if (action === 'refresh-results') refreshResults();
     if (action === 'import-results') document.querySelector('#import-file').click();
     if (action === 'export-csv') exportCsv();
-    if (action === 'export-json') exportJson(readRecords(),'pix-token-registros.json');
+    if (action === 'export-json') exportJson(readRecords(),'pix-token-sus-registros.json');
     return;
   }
   if (view === 'done') {
@@ -1814,10 +1829,6 @@ document.addEventListener('input', event => {
     config().limit = parseMoney(config().amount);
     document.querySelectorAll('.amount-presets button').forEach(el=>el.setAttribute('aria-pressed',String(Number(el.dataset.value)===config().limit)));
     showFeedback('#app-feedback','');
-    saveCurrent();
-  }
-  if (event.target.id === 'feedback' && current?.stage === 'survey') {
-    current.answers[4] = event.target.value;
     saveCurrent();
   }
 });
@@ -1854,21 +1865,22 @@ document.addEventListener('submit', event => {
   if (form.id === 'limit-form') journeyAction('limit-next');
   if (form.id === 'options-form') journeyAction('options-next');
   if (form.id === 'survey' && view === 'journey' && current.stage === 'survey') {
-    if (current.page < questions.length - 1) {
-      if (!fields.has('answer')) {
-        const error = document.querySelector('#survey-error');
-        error.hidden = false;
-        error.textContent = 'Selecione uma resposta para continuar.';
-        form.querySelector('input').focus();
-        return;
-      }
-      current.answers[current.page] = Number(fields.get('answer'));
-      current.page++;
+    const rating = Number(fields.get('answer'));
+    if (!isRating(rating)) {
+      const error = document.querySelector('#survey-error');
+      error.hidden = false;
+      error.textContent = 'Selecione uma resposta para continuar.';
+      form.querySelector('input').focus();
+      return;
+    }
+    current.answers[current.page] = rating;
+    const unanswered = current.answers.findIndex(answer=>!isRating(answer));
+    if (current.page < questions.length - 1 || unanswered !== -1) {
+      current.page = current.page < questions.length - 1 ? current.page + 1 : unanswered;
       saveCurrent();
       render();
       return;
     }
-    current.answers[4] = fields.get('answer').trim();
     current.status = 'concluido';
     current.endedAt = Date.now();
     view = 'done';

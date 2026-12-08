@@ -10,6 +10,7 @@ const timestamps = ['bankAt','terminalAt','paidAt','surveyAt','endedAt'];
 const counts = ['wrong','retries','checks','review','idErrors','canceledPayments'];
 const authorizationStages = new Set(['generated','terminal','identification','entry','confirm','processing','paid','survey','done']);
 const maxRequestBytes = 192_000;
+const susInstrument = 'sus-br-2022';
 const count = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
 const hash = value => createHash('sha256').update(value).digest('hex');
 const reply = (status, data) => Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
@@ -30,7 +31,10 @@ function readRecord(value) {
       typeof value.name !== 'string' || !value.name.trim() || value.name.length > 60 ||
       !statuses.has(value.status) || !stages.has(value.stage) ||
       typeof value.token !== 'string' || !codeFormat.test(value.token)) return null;
-  const {id,name,status,stage,token,startedAt,updatedAt,page,answers,archived,trail} = value;
+  const {id,name,status,stage,token,startedAt,updatedAt,page,answers,archived,trail,instrument} = value;
+  if (instrument !== undefined && instrument !== susInstrument) return null;
+  const isSus = instrument === susInstrument;
+  const itemCount = isSus ? 10 : 4;
   if (!Number.isSafeInteger(startedAt) || startedAt < 1 || !Number.isSafeInteger(updatedAt) ||
       updatedAt < startedAt || updatedAt > Date.now() + 86_400_000) return null;
   const goodTime = t => Number.isSafeInteger(t) && t >= startedAt && t <= updatedAt;
@@ -43,11 +47,13 @@ function readRecord(value) {
     if (!count(value[key],100_000)) return null;
     record[key] = value[key];
   }
-  if (!count(page,4) || !Array.isArray(answers) || answers.length !== 5 ||
-      !answers.slice(0,4).every(a => a === null || count(a,5) && a > 0) ||
-      typeof answers[4] !== 'string' || answers[4].length > 1200) return null;
+  if (!count(page,isSus ? itemCount-1 : itemCount) || !Array.isArray(answers) ||
+      answers.length !== (isSus ? itemCount : itemCount+1)) return null;
+  const ratings = answers.slice(0,itemCount);
+  if (!ratings.every(a => a === null || count(a,5) && a > 0) ||
+      !isSus && (typeof answers[4] !== 'string' || answers[4].length > 1200)) return null;
   if ((status === 'em andamento') !== (record.endedAt === null) ||
-      status === 'concluido' && (stage !== 'done' || timestamps.some(key => record[key] === null) || answers.slice(0,4).includes(null))) return null;
+      status === 'concluido' && (stage !== 'done' || timestamps.some(key => record[key] === null) || ratings.includes(null) || isSus && page !== itemCount-1)) return null;
   const config = readConfig(value.config,true);
   if (!config || typeof value.config.amount !== 'string' || value.config.amount.length > 22) return null;
   function readAuthorization(auth) {
@@ -63,7 +69,7 @@ function readRecord(value) {
       !Array.isArray(trail) || trail.length === 0 || trail.length > 1500) return null;
   const past = archived.map(readAuthorization);
   if (past.includes(null) || trail.some(step => !step || !stages.has(step.stage) || !goodTime(step.at))) return null;
-  return {...record,answers,config:{...config,amount:value.config.amount},authorization,
+  return {...record,...(isSus ? {instrument} : {}),answers,config:{...config,amount:value.config.amount},authorization,
     archived:past,trail:trail.map(({stage,at})=>({stage,at}))};
 }
 
@@ -111,7 +117,10 @@ async function list(request, url) {
   if (!process.env.PIX_TOKEN_ADMIN_USER_ID || id !== process.env.PIX_TOKEN_ADMIN_USER_ID) return forbidden();
   const after = url.searchParams.get('after');
   if (after !== null && !idFormat.test(after)) return invalid();
-  const params = {select:'id,record',order:'id.asc',limit:'200'};
+  const instrument = url.searchParams.get('instrument');
+  if (instrument !== null && instrument !== susInstrument) return invalid();
+  const params = {select:'id,record',order:'id.asc',limit:'200',
+    'record->>instrument':instrument === susInstrument ? 'eq.'+susInstrument : 'is.null'};
   if (after) params.id = 'gt.'+after;
   const rows = await database(params);
   if (!rows.ok) return unavailable();
@@ -141,6 +150,7 @@ async function save(body) {
     const storedHash = existing.write_token_hash;
     if (typeof storedHash !== 'string' || !keyFormat.test(storedHash) ||
         !timingSafeEqual(Buffer.from(storedHash,'hex'),Buffer.from(writeHash,'hex'))) return forbidden();
+    if (existing.record.instrument !== record.instrument) return invalid();
     if (existing.record.updatedAt >= record.updatedAt || existing.record.status !== 'em andamento') {
       return reply(200,{saved:true});
     }
