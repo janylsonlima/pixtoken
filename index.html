@@ -430,6 +430,8 @@ const topTools = document.querySelector('#top-tools');
 const announcement = document.querySelector('#announcement');
 const recordPrefix = 'pix-token:result:v1:';
 const tabKey = 'pix-token:tab:v1';
+const uploadPrefix = 'pix-token:upload:v1:';
+const onlineVersion = /^https?:$/.test(location.protocol);
 const steps = ['App bancário','Maquininha','Questionário'];
 const scenarios = {
   home:'Início do app', token:'Área Pix Token', limit:'Limite financeiro', options:'Validade e utilizações', review:'Revisão do token',
@@ -451,6 +453,15 @@ const questions = [
 let view = 'intro';
 let current = null;
 let active = false;
+let adminAccessToken = '';
+let remoteRecords = [];
+let adminLoading = false;
+let adminLoadError = '';
+let uploadTimer;
+let uploadBusy = false;
+let syncError = false;
+const uploads = new Map();
+const writeKeys = new Map();
 let adminRecordId = null;
 const journeyScreens = [];
 const terminalStages = ['terminal','identification','entry','confirm','processing','paid'];
@@ -482,7 +493,8 @@ let adminNotice = '';
 const memory = new Map();
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const shortId = id => String(id).slice(0,8);
-const nowId = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8,'0')).join('');
+const randomHex = bytes => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), n => n.toString(16).padStart(2,'0')).join('');
+const nowId = () => randomHex(16);
 const stamp = value => new Intl.DateTimeFormat('pt-BR',{dateStyle:'short', timeStyle:'short'}).format(value);
 const elapsed = ms => Number.isFinite(ms) ? `${Math.floor(ms / 60000)} min ${Math.floor(ms / 1000) % 60} s` : '—';
 const average = values => values.length ? values.reduce((sum,value) => sum + value,0) / values.length : NaN;
@@ -502,6 +514,10 @@ function readRecords() {
       } catch {}
     }
   } catch { storageNotice = 'O armazenamento local está indisponível. Baixe os registros antes de fechar a página.'; }
+  for (const record of remoteRecords) {
+    const local = all.get(record.id);
+    if (!local || record.updatedAt >= local.updatedAt) all.set(record.id,record);
+  }
   return [...all.values()].sort((a,b) => b.startedAt - a.startedAt);
 }
 function storeRecord(record) {
@@ -509,10 +525,84 @@ function storeRecord(record) {
   try { localStorage.setItem(recordPrefix + record.id,JSON.stringify(record)); }
   catch { storageNotice = 'O armazenamento local está indisponível. Baixe os registros antes de fechar a página.'; }
 }
+function queueUpload(record) {
+  if (!onlineVersion) return;
+  let writeKey = writeKeys.get(record.id);
+  try { writeKey ||= sessionStorage.getItem(uploadPrefix + record.id); } catch {}
+  writeKey ||= randomHex(32);
+  writeKeys.set(record.id,writeKey);
+  const upload = {action:'save',writeKey,record:structuredClone(record)};
+  uploads.set(record.id,upload);
+  try {
+    sessionStorage.setItem(uploadPrefix + record.id,writeKey);
+    localStorage.setItem(uploadPrefix + record.id,JSON.stringify(upload));
+  } catch {}
+  syncError = false;
+  scheduleUpload(record.endedAt === null ? 350 : 0);
+}
+function restoreUploads() {
+  if (!onlineVersion) return;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key?.startsWith(uploadPrefix)) continue;
+      try {
+        const upload = JSON.parse(localStorage.getItem(key));
+        if (!validRecord(upload.record) || key !== uploadPrefix + upload.record.id ||
+            !/^[0-9a-f]{64}$/.test(upload.writeKey)) continue;
+        uploads.set(upload.record.id,upload);
+        writeKeys.set(upload.record.id,upload.writeKey);
+      } catch {}
+    }
+  } catch {}
+  if (uploads.size) scheduleUpload(0);
+}
+function scheduleUpload(delay) {
+  clearTimeout(uploadTimer);
+  uploadTimer = setTimeout(flushUploads,delay);
+}
+function postApi(body, keepalive = false) {
+  return fetch('/api/results',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(body),keepalive,signal:AbortSignal.timeout(12000)});
+}
+function showSyncStatus() {
+  const node = document.querySelector('#sync-status');
+  if (!node || !current || !onlineVersion) return;
+  node.textContent = uploads.has(current.id)
+    ? syncError
+      ? 'O envio está pendente. Reconecte-se ou baixe o registro para enviar à pessoa responsável.'
+      : 'Enviando seu registro…'
+    : 'Seu registro foi enviado à pessoa responsável pelo teste.';
+  document.querySelector('#retry-sync').hidden = !syncError || !uploads.has(current.id);
+}
+async function flushUploads() {
+  if (uploadBusy || !uploads.size) return;
+  uploadBusy = true;
+  syncError = false;
+  for (const [id,upload] of [...uploads]) {
+    try {
+      const response = await postApi(upload);
+      if (!response.ok) throw new Error('sync');
+      if (uploads.get(id) !== upload) continue;
+      uploads.delete(id);
+      try {
+        const key = uploadPrefix + id;
+        const queued = JSON.parse(localStorage.getItem(key));
+        if (queued?.record.updatedAt === upload.record.updatedAt) localStorage.removeItem(key);
+      } catch {}
+    } catch {
+      syncError = true;
+    }
+  }
+  uploadBusy = false;
+  showSyncStatus();
+  if (uploads.size) scheduleUpload(syncError ? 12000 : 0);
+}
 function saveCurrent() {
-  current.updatedAt = Date.now();
+  current.updatedAt = Math.max(Date.now(),current.updatedAt+1);
   storeRecord(current);
   try { sessionStorage.setItem(tabKey,JSON.stringify(current)); } catch {}
+  queueUpload(current);
 }
 function resume() {
   try {
@@ -575,7 +665,7 @@ function intro() {
       <p class="eyebrow">Teste de usabilidade</p>
       <h1 id="intro-title">Pague com Pix Token</h1>
       <p class="lead">Imagine que vai sair para correr sem o celular. Antes de sair, prepare um Pix Token no app bancário. Depois, simule uma compra de <strong>R$ 35,00</strong> no Café do Parque usando a maquininha.</p>
-      <p class="hint">A pesquisa avalia a facilidade de criar o token e pagar sem o celular. Reserve cerca de 6 minutos. O teste registra suas interações e respostas. Use um código ou apelido e evite informar dados bancários.</p>
+      <p class="hint">A pesquisa avalia a facilidade de criar o token e pagar sem o celular. Reserve cerca de 6 minutos. O teste registra suas interações e respostas para a pessoa responsável pela pesquisa. Use um código ou apelido e evite informar dados bancários.</p>
       <form id="intake">
         <div><label for="participant">Código ou apelido</label><input id="participant" name="participant" maxlength="60" required placeholder="Ex. P01" autocomplete="off"></div>
         <div class="actions"><button class="btn">Começar ${icon('arrow')}</button></div>
@@ -867,8 +957,8 @@ function done() {
   return `<section class="center-card" aria-labelledby="stage-title">
     <span class="good">${icon(completed ? 'check' : 'history')}</span><h2 id="stage-title" tabindex="-1">${completed ? 'Teste concluído' : 'Teste encerrado'}</h2>
     <p class="lead">Obrigado por participar. Seu registro é <strong>${shortId(current.id)}</strong>.</p>
-    <p class="hint">${escapeHtml(storageNotice || 'Se você fez o teste no seu próprio dispositivo, baixe o registro e envie para a pessoa responsável pela pesquisa.')}</p>
-    <div class="actions"><button class="btn" data-action="download-own">Baixar meu registro</button><button class="btn alt" data-action="reset">Iniciar novo teste</button></div>
+    <p class="hint" id="sync-status" role="status">${escapeHtml(storageNotice || 'Baixe o registro se precisar guardar uma cópia do teste.')}</p>
+    <div class="actions"><button class="btn alt" id="retry-sync" data-action="retry-sync" hidden>Tentar enviar novamente</button><button class="btn" data-action="download-own">Baixar meu registro</button><button class="btn alt" data-action="reset">Iniciar novo teste</button></div>
   </section>`;
 }
 const statuses = {'em andamento':'Em andamento', concluido:'Concluído', encerrado:'Encerrado'};
@@ -923,14 +1013,17 @@ function dashboard() {
   const surveys = completed.length;
   const conversion = total ? `${Math.round(surveys / total * 100)}%` : '—';
   return `<section class="dashboard" aria-labelledby="stage-title">
-    <div class="dash-head"><div><p class="eyebrow">Área administrativa</p><h2 id="stage-title" tabindex="-1">Resultados do teste</h2><p class="hint">Inclui registros deste navegador e arquivos importados.</p></div>
+    <div class="dash-head"><div><p class="eyebrow">Área administrativa</p><h2 id="stage-title" tabindex="-1">Resultados do teste</h2><p class="hint">Inclui os resultados recebidos online e os registros locais ou importados neste navegador.</p></div>
       <div class="actions">
+        <button class="btn alt" data-action="refresh-results" ${adminLoading ? 'disabled' : ''}>Atualizar resultados</button>
         <input type="file" id="import-file" accept="application/json,.json" hidden>
         <button class="btn alt" data-action="import-results">Importar JSON</button>
         <button class="btn alt" data-action="export-json" ${total ? '' : 'disabled'}>Exportar JSON</button>
         <button class="btn" data-action="export-csv" ${total ? '' : 'disabled'}>Exportar CSV</button>
       </div>
     </div>
+    ${adminLoading ? '<p class="hint" role="status">Carregando resultados online…</p>' : ''}
+    ${adminLoadError ? `<p class="error" role="alert">${escapeHtml(adminLoadError)}</p>` : ''}
     ${storageNotice ? `<p class="error">${escapeHtml(storageNotice)}</p>` : ''}
     <p class="hint" role="status" ${adminNotice ? '' : 'hidden'}>${escapeHtml(adminNotice)}</p>
     <div class="kpis">
@@ -998,19 +1091,99 @@ function render(focusSelector = '#stage-title') {
     else if (terminalStages.includes(current.stage) && currentScreenName() !== 'review-token') app.innerHTML = terminal();
     else app.innerHTML = bank();
   } else app.innerHTML = intro();
+  showSyncStatus();
   if (focusSelector) (app.querySelector(focusSelector) || app).focus();
 }
 function login() {
   return `<section class="center-card" aria-labelledby="stage-title">
     <h2 id="stage-title" tabindex="-1">Área administrativa</h2>
-    <p class="hint">Entre para consultar os resultados deste navegador.</p>
+    <p class="hint">Entre com o e-mail e a senha da sua conta de administrador.</p>
     <form id="login">
-      <div><label for="username">Usuário</label><input id="username" name="username" autocomplete="username" required></div>
+      <div><label for="username">E-mail</label><input id="username" name="email" type="email" autocomplete="username" maxlength="254" required></div>
       <div><label for="password">Senha</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
-      <p class="error" id="login-error" role="alert" hidden>Usuário ou senha incorretos.</p>
+      <p class="error" id="login-error" role="alert" hidden>E-mail ou senha incorretos.</p>
       <div class="actions"><button class="btn">Entrar</button><button class="btn alt" type="button" data-action="exit-admin">Cancelar</button></div>
     </form>
   </section>`;
+}
+async function signIn(form, fields) {
+  const button = form.querySelector('button[type="submit"], button:not([type])');
+  const error = form.querySelector('#login-error');
+  button.disabled = true;
+  error.hidden = true;
+  try {
+    const response = await postApi({action:'login',email:fields.get('email').trim(),password:fields.get('password')});
+    if (!form.isConnected) return;
+    if (response.status === 403 || response.status === 400) {
+      error.hidden = false;
+      error.textContent = 'E-mail ou senha incorretos.';
+      form.elements.password.focus();
+      form.elements.password.select();
+      return;
+    }
+    if (response.status === 429) {
+      error.hidden = false;
+      error.textContent = 'Aguarde alguns instantes antes de tentar novamente.';
+      return;
+    }
+    if (!response.ok) throw new Error('login');
+    const {accessToken} = await response.json();
+    if (!form.isConnected) return;
+    if (typeof accessToken !== 'string' || !accessToken) throw new Error('token');
+    adminAccessToken = accessToken;
+    active = true;
+    view = 'admin';
+    await refreshResults();
+  } catch {
+    if (!form.isConnected) return;
+    error.hidden = false;
+    error.textContent = 'O login está indisponível. Confira a conexão e tente novamente.';
+  } finally {
+    button.disabled = false;
+  }
+}
+async function refreshResults() {
+  if (view !== 'admin' || !active || adminLoading || !adminAccessToken) return;
+  const token = adminAccessToken;
+  adminLoading = true;
+  adminLoadError = '';
+  if (!adminRecordId) render();
+  try {
+    const rows = [];
+    let after = null;
+    do {
+      const params = after ? '?after=' + encodeURIComponent(after) : '';
+      const response = await fetch('/api/results'+params,{
+        headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(12000)
+      });
+      if (token !== adminAccessToken) return;
+      if (response.status === 401 || response.status === 403) {
+        active = false;
+        adminAccessToken = '';
+        remoteRecords = [];
+        adminRecordId = null;
+        adminLoading = false;
+        view = 'login';
+        render('#username');
+        const error = document.querySelector('#login-error');
+        error.textContent = 'Sua sessão expirou. Entre novamente.';
+        error.hidden = false;
+        return;
+      }
+      if (!response.ok) throw new Error('results');
+      const data = await response.json();
+      rows.push(...data.records.filter(validRecord));
+      after = data.next;
+    } while (after);
+    if (token === adminAccessToken) remoteRecords = rows;
+  } catch {
+    if (token === adminAccessToken) adminLoadError = 'Os resultados online estão indisponíveis. Atualize para tentar novamente.';
+  } finally {
+    if (token === adminAccessToken) {
+      adminLoading = false;
+      if (!adminRecordId) render(null);
+    }
+  }
 }
 function download(filename,type,body) {
   const url = URL.createObjectURL(new Blob([body],{type}));
@@ -1298,6 +1471,10 @@ document.addEventListener('click', event => {
   if (action === 'admin') { view = 'login'; render('#username'); return; }
   if (action === 'exit-admin') {
     active = false;
+    adminAccessToken = '';
+    remoteRecords = [];
+    adminLoading = false;
+    adminLoadError = '';
     adminRecordId = null;
     adminNotice = '';
     view = current ? current.status === 'em andamento' ? 'journey' : 'done' : 'intro';
@@ -1310,12 +1487,14 @@ document.addEventListener('click', event => {
       render();
     }
     if (action === 'admin-back') { adminRecordId = null; render(); }
+    if (action === 'refresh-results') refreshResults();
     if (action === 'import-results') document.querySelector('#import-file').click();
     if (action === 'export-csv') exportCsv();
     if (action === 'export-json') exportJson(readRecords(),'pix-token-registros.json');
     return;
   }
   if (view === 'done') {
+    if (action === 'retry-sync') scheduleUpload(0);
     if (action === 'download-own') exportJson([current],`pix-token-${shortId(current.id)}.json`);
     if (action === 'reset') reset();
     return;
@@ -1364,17 +1543,7 @@ document.addEventListener('submit', event => {
     }
     start(name);
   }
-  if (form.id === 'login') {
-    if (fields.get('username').trim() === 'admin' && fields.get('password') === '98765') {
-      active = true;
-      view = 'admin';
-      render();
-    } else {
-      document.querySelector('#login-error').hidden = false;
-      form.elements.password.focus();
-      form.elements.password.select();
-    }
-  }
+  if (form.id === 'login') signIn(form, fields);
   if (form.id === 'token-form') validateToken();
   if (form.id === 'limit-form') journeyAction('limit-next');
   if (form.id === 'options-form') journeyAction('options-next');
@@ -1403,6 +1572,15 @@ document.addEventListener('submit', event => {
 window.addEventListener('storage', event => {
   if (view === 'admin' && active && !adminRecordId && event.key?.startsWith(recordPrefix)) render(null);
 });
+window.addEventListener('online', () => scheduleUpload(0));
+window.addEventListener('pagehide', () => {
+  if (!current) return;
+  const upload = uploads.get(current.id);
+  if (upload && new TextEncoder().encode(JSON.stringify(upload)).length < 60000) {
+    postApi(upload,true).catch(()=>{});
+  }
+});
+restoreUploads();
 resume();
 render(null);
 </script>
