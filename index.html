@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#fafafa">
-<title>Pix Token | Teste de usabilidade</title>
+<title>Pix Token | Compra e venda</title>
 <!-- Mulish font license
 Copyright 2016 The Mulish Project Authors (https://github.com/googlefonts/mulish)
 
@@ -693,16 +693,31 @@ tbody tr:hover { background:#fbfbfd }
   .intro form .actions { grid-template-columns:1fr }
   .kpi,.panel { padding:12px }
 }
+.product-form { display:grid; gap:8px; min-width:0; }
+.product-form label { text-align:left; }
+.product-form .btn { margin-top:4px; }
+.product-form select { background:white; color:var(--ink); border:1px solid var(--input-border); border-radius:8px; min-height:40px; padding:6px 9px; font:inherit; }
+.currency-field { display:flex; gap:6px; align-items:center; }
+.product-workspace .device .product-form input:not([type=radio]) { min-height:36px; min-width:0; }
+.product-workspace .device .btn { width:100%; }
+.product-workspace .hardware-keys .key { display:grid; place-items:center; }
+.product-workspace .terminal-display { align-content:start; }
+.product-workspace .terminal-display .product-form .touch-keys { margin-block:1px; }
+.product-workspace #device-error { color:var(--error); text-align:left; }
+@media print {
+  .top, footer, .product-workspace .side, .terminal-brand, .hardware-keys, .terminal-display .btn, .pos-status { display:none !important; }
+  .wrap,.product-workspace,.product-workspace .stage,.device.terminal,.terminal-frame,.terminal-display { display:block; width:100%; height:auto; min-height:0; overflow:visible; padding:0; border:0; aspect-ratio:auto; box-shadow:none; background:#fff; }
+  .product-workspace .success-panel { background:#fff; }
+}
 </style>
 </head>
 <body>
 <header class="top"><div class="wrap top-inner">
   <div class="brand"><span class="mark" id="mark" aria-hidden="true"></span>Pix Token</div>
-  <nav class="top-tools" aria-label="Ações do teste" id="top-tools"></nav>
+  <nav class="top-tools" aria-label="Navegação do produto" id="top-tools"></nav>
 </div></header>
 <main class="wrap" id="app" tabindex="-1"></main>
-<footer><div class="wrap">Pix Token · Protótipo para pesquisa de usabilidade</div></footer>
-<div class="sr-only" id="announcement" aria-live="polite"></div>
+<footer><div class="wrap">Pix Token · Demonstração de compra e venda</div></footer>
 <script>
 'use strict';
 const paths = {
@@ -725,435 +740,15 @@ const paths = {
   copy:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>'
 };
 const icon = name => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || ''}</svg>`;
+
 const app = document.querySelector('#app');
 const topTools = document.querySelector('#top-tools');
-const announcement = document.querySelector('#announcement');
-const recordPrefix = 'pix-token:result:v1:';
-const tabKey = 'pix-token:tab:v1';
-const uploadPrefix = 'pix-token:upload:v1:';
-const onlineVersion = /^https?:$/.test(location.protocol);
-const steps = ['App bancário','Maquininha','Questionário'];
-const scenarios = {
-  home:'Início do app', token:'Área Pix Token', limit:'Limite financeiro', options:'Validade e utilizações', review:'Revisão do token',
-  generated:'Token gerado', manage:'Meus Pix Tokens', history:'Histórico de tokens',
-  terminal:'Forma de pagamento', identification:'Identificação', entry:'Digitação do token',
-  confirm:'Conferência da compra', processing:'Processamento', paid:'Pagamento aprovado',
-  survey:'Questionário', done:'Teste enviado'
-};
-const ease = ['Muito difícil','Difícil','Nem fácil nem difícil','Fácil','Muito fácil'];
-const clarity = ['Nada claro','Pouco claro','Razoavelmente claro','Claro','Muito claro'];
-const confidence = ['Nada confiante','Pouco confiante','Razoavelmente confiante','Confiante','Muito confiante'];
-const questions = [
-  {title:'Foi fácil configurar o Pix Token no app?', options:ease},
-  {title:'Quão claro foi o que você devia fazer depois de gerar o token?', options:clarity},
-  {title:'Foi fácil inserir o token na maquininha?', options:ease},
-  {title:'Quão confiante você ficou para usar o Pix Token sem o celular na hora de pagar?', options:confidence},
-  {title:'O que você mudaria nessa jornada?', options:null}
-];
-let view = 'intro';
-let current = null;
-let active = false;
-let adminAccessToken = '';
-let remoteRecords = [];
-let adminLoading = false;
-let adminLoadError = '';
-let uploadTimer;
-let uploadBusy = false;
-let syncError = false;
-const uploads = new Map();
-const writeKeys = new Map();
-let adminRecordId = null;
-const journeyScreens = [];
-const terminalStages = ['terminal','identification','entry','confirm','processing','paid'];
-const currentScreen = () => journeyScreens.at(-1);
-const currentScreenName = () => currentScreen()?.name;
-let draftEntry = '';
-let draftId = '';
-const paymentCents = 3500;
-const demoCpf = '1234';
-const currency = cents => (cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-const useLabel = count => count === 1 ? '1 pagamento' : `${count} pagamentos`;
-const validityLabel = min => min === 30 ? '30 minutos' : `${min/60} horas`;
-const formatCode = code => `${code.slice(0,3)} ${code.slice(3)}`;
-const timeLabel = date => new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit'}).format(date);
-const config = () => current.config;
-const auth = () => current.authorization;
-const remaining = token => Math.max(0,token.limit-token.spent);
-const usesLeft = token => Math.max(0,token.uses-token.used);
-function tokenStatus(token) {
-  if (token.canceled) return 'Cancelado';
-  if (!usesLeft(token) || !remaining(token)) return 'Utilizado';
-  if (Date.now() >= token.createdAt + token.minutes * 60000) return 'Expirado';
-  return 'Ativo';
-}
-let appMessage = '';
-let terminalMessage = '';
-let storageNotice = '';
-let adminNotice = '';
-const memory = new Map();
-const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const shortId = id => String(id).slice(0,8);
-const randomHex = bytes => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), n => n.toString(16).padStart(2,'0')).join('');
-const nowId = () => randomHex(16);
-const stamp = value => new Intl.DateTimeFormat('pt-BR',{dateStyle:'short', timeStyle:'short'}).format(value);
-const elapsed = ms => Number.isFinite(ms) ? `${Math.floor(ms / 60000)} min ${Math.floor(ms / 1000) % 60} s` : '—';
-const average = values => values.length ? values.reduce((sum,value) => sum + value,0) / values.length : NaN;
-const say = message => { announcement.textContent = message; };
-document.querySelector('#mark').innerHTML = icon('pix');
-
-function readRecords() {
-  const all = new Map(memory);
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (!key?.startsWith(recordPrefix)) continue;
-      try {
-        const result = JSON.parse(localStorage.getItem(key));
-        const existing = all.get(result.id);
-        if (validRecord(result) && (!existing || result.updatedAt > existing.updatedAt)) all.set(result.id,result);
-      } catch {}
-    }
-  } catch { storageNotice = 'O armazenamento local está indisponível. Baixe os registros antes de fechar a página.'; }
-  for (const record of remoteRecords) {
-    const local = all.get(record.id);
-    if (!local || record.updatedAt >= local.updatedAt) all.set(record.id,record);
-  }
-  return [...all.values()].sort((a,b) => b.startedAt - a.startedAt);
-}
-function storeRecord(record) {
-  memory.set(record.id, structuredClone(record));
-  try { localStorage.setItem(recordPrefix + record.id,JSON.stringify(record)); }
-  catch { storageNotice = 'O armazenamento local está indisponível. Baixe os registros antes de fechar a página.'; }
-}
-function queueUpload(record) {
-  if (!onlineVersion) return;
-  let writeKey = writeKeys.get(record.id);
-  try { writeKey ||= sessionStorage.getItem(uploadPrefix + record.id); } catch {}
-  writeKey ||= randomHex(32);
-  writeKeys.set(record.id,writeKey);
-  const upload = {action:'save',writeKey,record:structuredClone(record)};
-  uploads.set(record.id,upload);
-  try {
-    sessionStorage.setItem(uploadPrefix + record.id,writeKey);
-    localStorage.setItem(uploadPrefix + record.id,JSON.stringify(upload));
-  } catch {}
-  syncError = false;
-  scheduleUpload(record.endedAt === null ? 350 : 0);
-}
-function restoreUploads() {
-  if (!onlineVersion) return;
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (!key?.startsWith(uploadPrefix)) continue;
-      try {
-        const upload = JSON.parse(localStorage.getItem(key));
-        if (!validRecord(upload.record) || key !== uploadPrefix + upload.record.id ||
-            !/^[0-9a-f]{64}$/.test(upload.writeKey)) continue;
-        uploads.set(upload.record.id,upload);
-        writeKeys.set(upload.record.id,upload.writeKey);
-      } catch {}
-    }
-  } catch {}
-  if (uploads.size) scheduleUpload(0);
-}
-function scheduleUpload(delay) {
-  clearTimeout(uploadTimer);
-  uploadTimer = setTimeout(flushUploads,delay);
-}
-function postApi(body, keepalive = false) {
-  return fetch('/api/results',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify(body),keepalive,signal:AbortSignal.timeout(12000)});
-}
-function showSyncStatus() {
-  const node = document.querySelector('#sync-status');
-  if (!node || !current || !onlineVersion) return;
-  node.textContent = uploads.has(current.id)
-    ? syncError
-      ? 'O envio está pendente. Reconecte-se ou baixe o registro para enviar à pessoa responsável.'
-      : 'Enviando seu registro…'
-    : 'Seu registro foi enviado à pessoa responsável pelo teste.';
-  document.querySelector('#retry-sync').hidden = !syncError || !uploads.has(current.id);
-}
-async function flushUploads() {
-  if (uploadBusy || !uploads.size) return;
-  uploadBusy = true;
-  syncError = false;
-  for (const [id,upload] of [...uploads]) {
-    try {
-      const response = await postApi(upload);
-      if (!response.ok) throw new Error('sync');
-      if (uploads.get(id) !== upload) continue;
-      uploads.delete(id);
-      try {
-        const key = uploadPrefix + id;
-        const queued = JSON.parse(localStorage.getItem(key));
-        if (queued?.record.updatedAt === upload.record.updatedAt) localStorage.removeItem(key);
-      } catch {}
-    } catch {
-      syncError = true;
-    }
-  }
-  uploadBusy = false;
-  showSyncStatus();
-  if (uploads.size) scheduleUpload(syncError ? 12000 : 0);
-}
-function saveCurrent() {
-  current.updatedAt = Math.max(Date.now(),current.updatedAt+1);
-  storeRecord(current);
-  try { sessionStorage.setItem(tabKey,JSON.stringify(current)); } catch {}
-  queueUpload(current);
-}
-function resume() {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(tabKey));
-    if (validRecord(saved)) {
-      current = saved;
-      view = saved.status === 'em andamento' ? 'journey' : 'done';
-      if (saved.stage === 'processing') processPayment();
-    }
-  } catch {}
-}
-function start(name) {
-  const timestamp = Date.now();
-  current = {
-    id:nowId(), name, status:'em andamento', stage:'home', startedAt:timestamp, updatedAt:timestamp,
-    bankAt:null, terminalAt:null, paidAt:null, surveyAt:null, endedAt:null,
-    token:'482731', config:{amount:'',limit:0,minutes:0,uses:0}, authorization:null, archived:[], idErrors:0, canceledPayments:0,
-    wrong:0, retries:0, checks:0, review:0, page:0, answers:[null,null,null,null,''],
-    trail:[{stage:'home',at:timestamp}]
-  };
-  draftEntry = '';
-  draftId = '';
-  appMessage = '';
-  terminalMessage = '';
-  view = 'journey';
-  saveCurrent();
-  render();
-}
-function openJourneyScreen(name, data = {}) {
-  journeyScreens.push({name,...data});
-  render('#device-title');
-}
-function backInJourney() {
-  journeyScreens.pop();
-  render('#device-title');
-}
-function changeStage(stage, focusSelector) {
-  journeyScreens.length = 0;
-  current.stage = stage;
-  current.trail.push({stage,at:Date.now()});
-  appMessage = '';
-  terminalMessage = '';
-  saveCurrent();
-  render(focusSelector);
-}
-function reset() {
-  journeyScreens.length = 0;
-  current = null;
-  draftEntry = '';
-  view = 'intro';
-  try { sessionStorage.removeItem(tabKey); } catch {}
-  render();
-}
 function overviewCard(symbol,title,text) {
   return `<div>${icon(symbol)}<div><strong>${title}</strong><small>${text}</small></div></div>`;
-}
-function intro() {
-  return `<section class="hero" aria-labelledby="intro-title">
-    <div class="intro">
-      <p class="eyebrow">${icon('survey')} Teste de usabilidade · cerca de 6 min</p>
-      <h1 id="intro-title" tabindex="-1">Pague com Pix Token</h1>
-      <p class="lead">Imagine que vai sair para correr sem o celular. Antes de sair, prepare um Pix Token no app bancário. Depois, simule uma compra de <strong>R$ 35,00</strong> no Café do Parque usando a maquininha.</p>
-      <form id="intake" aria-describedby="intro-privacy">
-        <label for="participant">Código ou apelido</label>
-        <div class="actions"><input id="participant" name="participant" maxlength="60" required placeholder="Ex. P01" autocomplete="off"><button class="btn">Começar ${icon('arrow')}</button></div>
-      </form>
-      <p class="hint" id="intro-privacy">O teste registra suas interações e respostas para a pessoa responsável pela pesquisa. Use um código ou apelido e evite informar dados bancários.</p>
-    </div>
-    <div class="cover" aria-hidden="true"><div class="cover-art">
-      <div class="cover-phone"><div class="art-screen">
-        <div class="art-brand">${icon('pix')} Pix Token</div>
-        <div class="cover-token"><small>Código do token</small><b>••• •••</b></div>
-        <div class="art-lines"><i></i><i></i></div><div class="art-button">Ver meus tokens</div>
-      </div></div>
-      <div class="cover-reader">${icon('nfc')}<div class="cover-display"><small>Valor da compra</small><b>R$ 35,00</b><div class="art-button">Pix Token</div></div><div class="cover-keys">${'<i></i>'.repeat(12)}</div></div>
-    </div></div>
-  </section>
-  <section class="overview" aria-label="Etapas do teste">
-    ${overviewCard('phone','App bancário','Gere o Pix Token')}
-    ${overviewCard('reader','Maquininha','Use o token na compra simulada')}
-    ${overviewCard('survey','Questionário','Responda a cinco perguntas rápidas')}
-  </section>`;
-}
-function stepper(index) {
-  return `<ol class="steps" aria-label="Progresso do teste">${steps.map((step,i) =>
-    `<li ${i === index ? 'aria-current="step"' : ''}><span class="dot" aria-hidden="true">${i < index ? '✓' : i+1}</span>${step}</li>`
-  ).join('')}</ol>`;
-}
-function tile(symbol,label,action,detail='') {
-  return `<button class="tile" type="button" data-action="${action}">${icon(symbol)}<span><strong>${label}</strong>${detail ? `<small>${detail}</small>` : ''}</span>${icon('arrow')}</button>`;
-}
-function bankControls(primary,action,back) {
-  return `<div class="device-actions">
-    ${back ? `<button class="btn alt" type="button" data-action="bank-back" data-target="${back}">Voltar</button>` : ''}
-    <button class="btn" type="button" data-action="${action}">${primary}</button></div>`;
-}
-function bankProgress(activeStep) {
-  return `<ol class="config-progress" aria-label="Configuração do token">${['Limite','Validade e usos','Revisão','Token gerado'].map((label,i) =>
-    `<li ${i+1 === activeStep ? 'aria-current="step"' : ''} class="${i+1 < activeStep ? 'past' : ''}" aria-label="${label}">${i+1 < activeStep ? '✓' : i+1}</li>`).join('')}</ol>`;
 }
 function summaryRows(rows,style='') {
   return `<dl class="summary-rows ${style}">${rows.map(([symbol,label,value])=>
     `<div>${icon(symbol)}<dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
-}
-function choiceGroup(label,key,choices,labels) {
-  return `<fieldset><legend class="device-legend">${label}</legend><div class="device-options">${choices.map((value,i) =>
-    `<label class="option"><input type="radio" name="${key}" value="${value}" ${config()[key]===value ? 'checked' : ''}>${labels[i]}</label>`).join('')}</div></fieldset>`;
-}
-function tokenList(isHistory) {
-  const past = [...current.archived,...(auth() && tokenStatus(auth()) !== 'Ativo' ? [auth()] : [])].reverse();
-  const open = auth() && tokenStatus(auth()) === 'Ativo' ? [auth()] : [];
-  const tokens = isHistory ? past : open;
-  return `<p>Gerencie suas autorizações temporárias para pagamentos presenciais.</p>
-    <div class="segments" aria-label="Listas de tokens">
-      <button aria-pressed="${!isHistory}" data-action="show-active">Ativos (${open.length})</button>
-      <button aria-pressed="${isHistory}" data-action="show-history">Histórico</button>
-    </div>
-    ${tokens.length ? tokens.map(token => `<button class="token-card" data-action="token-detail" data-value="${token === auth() ? -1 : current.archived.indexOf(token)}" type="button">
-      <span>${icon('pix')} <strong>${isHistory ? 'Pix Token ••• '+token.code.slice(-3) : formatCode(token.code)}</strong>
-      <span class="status-pill ${tokenStatus(token) === 'Expirado' ? 'pending' : ''}">${tokenStatus(token)}</span></span>
-      <span class="hint">${currency(remaining(token))} disponível · ${usesLeft(token)} de ${token.uses} utilizações</span>
-      <span class="hint">Validade até ${stamp(token.createdAt+token.minutes*60000)}</span>
-    </button>`).join('') : `<p class="device-note">${isHistory ? 'Tokens cancelados, expirados e utilizados aparecem aqui.' : 'Você ainda não tem tokens ativos.'}</p>`}
-    ${bankControls('Criar novo Pix Token','begin-config','generated')}`;
-}
-function bankContent() {
-  const draft = config();
-  switch (current.stage) {
-    case 'home': return `<div class="bank-home-head"><h2 id="device-title" tabindex="-1">Olá, Janylson</h2>
-      <small>Agência 0001 · Conta 123456-7</small>
-      <div class="balance"><small>Saldo disponível</small><strong>R$ 4.250,00</strong></div>
-      <div class="shortcuts">${[['pix','Pix'],['survey','Pagar'],['arrow','Transferir'],['history','Mais']].map(([symbol,label]) =>
-        `<button type="button" data-action="out-of-scope">${icon(symbol)}${label}</button>`).join('')}</div></div>
-      <div class="app-content home-list">${tile('pix','Pix Token','open-token','Pague no estabelecimento sem o celular')}
-      ${tile('history','Extrato','out-of-scope')}
-      ${tile('reader','Cartões','out-of-scope')}
-      ${tile('shield','Investimentos','out-of-scope')}
-      <p role="status" id="app-feedback">${escapeHtml(appMessage)}</p></div>
-      <div class="bank-tabs" aria-label="Menu do aplicativo"><button data-action="go-home" aria-current="page">${icon('phone')}Início</button><button data-action="out-of-scope">${icon('pix')}Pix</button><button data-action="out-of-scope">${icon('reader')}Produtos</button><button data-action="out-of-scope">${icon('shield')}Perfil</button></div>`;
-    case 'token': return `<div class="token-art" aria-hidden="true">${icon('shop')}${icon('reader')}</div>
-      <h2 id="device-title" tabindex="-1">Pague no estabelecimento com um código temporário</h2>
-      <p>Crie um Pix Token com limite, validade e quantidade de utilizações. Depois, use o código na maquininha.</p>
-      <ul class="feature-list"><li>${icon('shield')}<span><strong>Mais praticidade</strong><small>Prepare o pagamento com antecedência</small></span></li>
-      <li>${icon('survey')}<span><strong>Você no controle</strong><small>Defina limite, validade e utilizações</small></span></li>
-      <li>${icon('phone')}<span><strong>Sem precisar do celular</strong><small>Informe a identificação e o código na maquininha</small></span></li></ul>
-      ${bankControls('Criar novo token','begin-config')}`;
-    case 'limit': return `${bankProgress(1)}<h2 id="device-title" tabindex="-1">Defina o limite financeiro</h2>
-      <p>Informe o valor total que poderá ser utilizado com este token.</p>
-      <form id="limit-form" class="limit-field" novalidate><label for="limit-amount">Limite total</label>
-        <div><span>R$</span><input id="limit-amount" name="amount" inputmode="decimal" maxlength="22" autocomplete="off" placeholder="0,00" value="${escapeHtml(draft.amount)}"></div></form>
-      <div class="amount-presets">${[5000,10000,20000].map(value=>`<button type="button" data-action="set-limit" data-value="${value}" aria-pressed="${draft.limit===value}">${currency(value)}</button>`).join('')}</div>
-      <p class="device-note">Este valor vale para o total das compras feitas com este token.</p>
-      ${bankControls('Avançar','limit-next','token')}`;
-    case 'options': return `${bankProgress(2)}<h2 id="device-title" tabindex="-1">Escolha a validade e as utilizações</h2>
-      <form id="options-form" class="option-groups">
-        ${choiceGroup('Validade do token','minutes',[30,120,1440],['30 minutos','2 horas','24 horas'])}
-        ${choiceGroup('Quantidade de utilizações','uses',[1,3,5],['1 pagamento','3 pagamentos','5 pagamentos'])}
-      </form>${bankControls('Avançar','options-next','limit')}`;
-    case 'review': return `${bankProgress(3)}<h2 id="device-title" tabindex="-1">Revise as configurações</h2>
-      <p>Confira as informações antes de gerar o Pix Token.</p>
-      ${summaryRows([['reader','Limite total',currency(draft.limit)],['history','Validade',validityLabel(draft.minutes)],['survey','Quantidade de utilizações',useLabel(draft.uses)]])}
-      <p class="device-note">Depois de criar o token, você poderá consultar ou cancelar a autorização no app.</p>
-      ${bankControls('Gerar token','generate','options')}`;
-    case 'manage':
-    case 'history': return `<h2 class="sr-only" id="device-title" tabindex="-1">Meus Pix Tokens</h2>${tokenList(current.stage === 'history')}`;
-    case 'generated': {
-      const token = auth();
-      if (!token) return `<h2 id="device-title" tabindex="-1">Pix Token</h2>${bankControls('Criar novo token','begin-config')}`;
-      const status = tokenStatus(token);
-      return `<div class="success-panel ${status === 'Ativo' ? '' : 'inactive'}"><span class="good">${icon(status === 'Ativo' ? 'check' : 'history')}</span>
-        <h2 id="device-title" tabindex="-1">${status === 'Ativo' ? 'Pix Token criado!' : 'Token '+status.toLowerCase()}</h2>
-        <p>${status === 'Ativo' ? 'Use o código abaixo na maquininha para realizar seu pagamento.' : 'Você pode gerar um novo token para continuar.'}</p>
-        <div class="token"><small>Código do token</small><strong>${formatCode(token.code)}</strong></div></div>
-        ${summaryRows([['reader','Limite total',currency(token.limit)],['history','Validade',`Até ${timeLabel(token.createdAt+token.minutes*60000)}${token.minutes === 1440 ? ' de amanhã' : ''}`],['survey','Utilizações',useLabel(token.uses)],['shield','Identificação','CPF fictício •••• 1234']],'compact')}
-        <div class="funds"><div><strong>Saldo disponível</strong><strong>${currency(remaining(token))}</strong></div>
-        <progress value="${remaining(token)}" max="${token.limit}" aria-label="Saldo disponível do token"></progress>
-        <small>${Math.round(token.spent/token.limit*100)}% utilizado (${currency(token.spent)} de ${currency(token.limit)})</small></div>
-        <div class="device-actions"><button class="btn" data-action="show-active">Ver meus tokens</button></div>
-        <div class="inline-links"><button class="link" data-action="go-home">Voltar ao início</button>
-        ${status === 'Ativo' ? '<button class="link" data-action="cancel-token">Cancelar token</button>' : '<button class="link" data-action="begin-config">Criar novo token</button>'}</div>`;
-    }
-  }
-}
-function deviceDecision(title,message,backLabel,action,actionLabel,danger = false) {
-  return `<h2 id="device-title" tabindex="-1">${title}</h2><p>${message}</p>
-    <div class="device-actions internal-actions">
-      <button class="btn ${danger ? 'danger' : ''}" data-action="${action}">${actionLabel}</button>
-      <button class="btn alt" data-action="journey-back">${backLabel}</button>
-    </div>`;
-}
-function endConfirmation() {
-  return deviceDecision('Encerrar o teste?',
-    'Seu progresso parcial será salvo. Você também poderá baixar o registro.',
-    'Continuar teste','confirm-end','Encerrar',true);
-}
-function bankScreenContent() {
-  const route = currentScreen();
-  switch (route?.name) {
-    case 'token-detail': {
-      const token = route.index === -1 ? auth() : current.archived[route.index];
-      const status = tokenStatus(token);
-      return `<h2 id="device-title" tabindex="-1">Detalhes do Pix Token</h2>
-        <p class="hint">${status} · Criado em ${stamp(token.createdAt)}</p>
-        <div class="token"><small>Código do token</small><strong>${formatCode(token.code)}</strong></div>
-        ${summaryRows([['reader','Saldo disponível',currency(remaining(token))],
-          ['history','Validade',stamp(token.createdAt+token.minutes*60000)],
-          ['survey','Utilizações restantes',`${usesLeft(token)} de ${token.uses}`]])}
-        <div class="device-actions internal-actions">
-          ${status === 'Ativo' ? '<button class="btn danger" data-action="cancel-token">Cancelar token</button>' : ''}
-          <button class="btn alt" data-action="journey-back">${current.stage === 'history' ? 'Voltar ao histórico' : 'Voltar aos tokens ativos'}</button>
-        </div>`;
-    }
-    case 'replace-token':
-      return deviceDecision('Criar outro token?',
-        'Ao gerar outro Pix Token neste teste, o anterior será cancelado e ficará no histórico.',
-        'Voltar','allow-config','Continuar');
-    case 'cancel-token':
-      return deviceDecision('Cancelar o Pix Token?',
-        'O código ficará indisponível para pagamentos. Você poderá consultá-lo no histórico.',
-        'Manter token','confirm-cancel-token','Cancelar token',true);
-    case 'review-token':
-      return `<h2 id="device-title" tabindex="-1">Seu Pix Token</h2>
-        <p>Use o código de seis dígitos na maquininha.</p>
-        <div class="token"><small>Código do token</small><strong>${formatCode(auth().code)}</strong></div>
-        <button class="btn" data-action="journey-back">Voltar à maquininha</button>`;
-    case 'end': return endConfirmation();
-    default: return bankContent();
-  }
-}
-function bank() {
-  const screenName = currentScreenName();
-  const onTerminal = terminalStages.includes(current.stage);
-  const back = {token:'home',limit:'token',options:'limit',review:'options',generated:'home',manage:auth()?'generated':'token',history:'manage'}[current.stage];
-  const isHome = !screenName && current.stage === 'home';
-  const hasActive = auth() && tokenStatus(auth()) === 'Ativo';
-  const creative = ['limit','options','review'].includes(current.stage);
-  const title = screenName ? 'Pix Token' : creative ? 'Criar Pix Token' : ['manage','history'].includes(current.stage) ? 'Meus Pix Tokens' : 'Pix Token';
-  return `${stepper(onTerminal ? 1 : 0)}<section class="journey" aria-labelledby="stage-title">
-    <div class="side">
-      <p class="eyebrow">Etapa ${onTerminal ? 2 : 1} de 3</p><h2 id="stage-title" tabindex="-1">App bancário</h2>
-      ${onTerminal ? '<p class="lead">Confira o código no app e retome a compra na maquininha.</p>' : `
-        <p class="lead">Antes de sair, prepare a forma de pagamento da sua compra.</p>
-        <div class="note"><strong>Para este teste</strong><br>Configure um limite de R$ 100,00, validade de 2 horas e até 3 pagamentos.</div>
-        ${!screenName && hasActive ? `<button class="btn" data-action="handoff">Continuar na maquininha ${icon('arrow')}</button>` : ''}`}
-    </div>
-    <div class="stage"><div class="device phone" role="group" aria-label="Mockup conceitual do iPhone 18 Pro Max"><div class="screen ${isHome ? 'home-screen' : ''}">
-      <div class="status-bar" aria-hidden="true"><span>9:41</span><span>${icon('signal')} ${icon('battery')}</span></div>
-      ${isHome ? bankContent() : `<div class="app-bar"><button aria-label="Voltar no app bancário" data-action="${screenName ? 'journey-back' : 'bank-back'}" data-target="${back || ''}">${icon('back')}</button><span>${title}</span></div>
-      <div class="app-content">${bankScreenContent()}<p role="status" class="error" id="app-feedback">${screenName ? '' : escapeHtml(appMessage)}</p></div>`}
-    </div></div></div>
-  </section>`;
 }
 function terminalKeys() {
   return `<div class="touch-keys" aria-label="Teclado numérico da maquininha">
@@ -1162,733 +757,284 @@ function terminalKeys() {
     <button type="button" class="key" data-action="digit" data-value="0">0</button>
     <span></span></div>`;
 }
-function terminalContent() {
-  switch (currentScreenName() || current.stage) {
-    case 'end': return endConfirmation();
-    case 'cancel-payment':
-      return deviceDecision('Cancelar a operação?',
-        'Você voltará à escolha da forma de pagamento.',
-        'Continuar compra','confirm-cancel-payment','Cancelar operação',true);
-    case 'receipt':
-      return `<h2 id="device-title" tabindex="-1">Comprovante simulado</h2>
-        ${summaryRows([['shop','Estabelecimento','Café do Parque'],['reader','Valor pago',currency(paymentCents)],
-          ['history','Data e hora',stamp(current.paidAt)],['pix','Forma de pagamento','Pix Token']])}
-        <button class="btn alt" data-action="journey-back">Voltar ao pagamento</button>`;
-    case 'terminal': return `<h2 id="device-title" tabindex="-1">Pagamento</h2>
-      <div class="terminal-amount"><p>Valor da compra</p><div class="amount">${currency(paymentCents)}</div></div>
-      <p><strong>Escolha a forma de pagamento:</strong></p>
-      <div class="payment-methods">
-        ${tile('reader','Cartão de crédito','wrong-method')}
-        ${tile('reader','Cartão de débito','wrong-method')}
-        ${tile('pix','Pix','wrong-method')}
-        ${tile('pix','Pix Token','terminal-entry')}
-      </div>`;
-    case 'identification':
-    case 'entry': {
-      const identify = current.stage === 'identification';
-      const label = identify ? '4 últimos dígitos do CPF fictício' : 'Código de 6 dígitos do Pix Token';
-      const number = identify ? 4 : 6;
-      return `<h2 id="device-title" tabindex="-1">${icon('pix')} Pix Token</h2>
-        <p>${identify ? 'Para continuar, informe os 4 últimos dígitos do CPF fictício.' : 'Agora, digite o código de 6 dígitos gerado no seu app.'}</p>
-        <form id="token-form" novalidate><label class="sr-only" for="terminal-token">${label}</label>
-          <input id="terminal-token" class="token-entry" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
-            placeholder="${'•'.repeat(number)}" aria-describedby="terminal-feedback" value="${escapeHtml(identify ? draftId : draftEntry)}">
-        </form>${terminalKeys()}
-        <button class="btn" data-action="validate-token">Continuar</button>`;
-    }
-    case 'confirm': return `<h2 id="device-title" tabindex="-1">${icon('pix')} Pix Token</h2><p>Confirme os dados do pagamento.</p>
-      ${summaryRows([['shop','Estabelecimento','Café do Parque'],['reader','Valor da compra',currency(paymentCents)],
-        ['pix','Saldo após o pagamento',currency(remaining(auth())-paymentCents)],['survey','Utilizações restantes',`${usesLeft(auth())-1} de ${auth().uses}`]])}
-      <div class="device-actions"><button class="btn alt" data-action="cancel-payment">Cancelar</button><button class="btn" data-action="confirm-payment">Confirmar</button></div>`;
-    case 'processing': return `<div class="processing"><span class="spinner" aria-hidden="true"></span><h2 id="device-title" tabindex="-1">Processando pagamento…</h2><p>Aguarde a confirmação.</p></div>`;
-    default: return `<div class="success-panel"><span class="good">${icon('check')}</span><h2 id="device-title" tabindex="-1">Pagamento realizado!</h2></div>
-      <div class="total-paid"><span>Valor pago</span><strong>${currency(paymentCents)}</strong></div>
-      ${summaryRows([['pix','Pix Token',`Saldo disponível: ${currency(remaining(auth()))}<br>Utilizações restantes: ${usesLeft(auth())} de ${auth().uses}`]])}
-      <button class="btn" data-action="receipt">${icon('survey')} Ver comprovante</button>`;
-  }
+function deviceArt() {
+  return `    <div class="cover" aria-hidden="true"><div class="cover-art">
+      <div class="cover-phone"><div class="art-screen">
+        <div class="art-brand">${icon('pix')} Pix Token</div>
+        <div class="cover-token"><small>Código do token</small><b>••• •••</b></div>
+        <div class="art-lines"><i></i><i></i></div><div class="art-button">Gerar código</div>
+      </div></div>
+      <div class="cover-reader">${icon('nfc')}<div class="cover-display"><small>Valor da compra</small><b>R$ 35,00</b><div class="art-button">Pix Token</div></div><div class="cover-keys">${'<i></i>'.repeat(12)}</div></div>
+    </div></div>`;
 }
-function terminal() {
-  const screenName = currentScreenName();
-  const activeEntry = !screenName && ['identification','entry'].includes(current.stage);
-  const canLeave = !screenName && ['terminal','identification','entry','confirm'].includes(current.stage);
-  const confirm = !screenName && current.stage === 'confirm';
-  const approved = current.stage === 'paid';
-  return `${stepper(1)}<section class="journey" aria-labelledby="stage-title">
-    <div class="side">
-      <p class="eyebrow">Etapa 2 de 3</p><h2 id="stage-title" tabindex="-1">Maquininha</h2>
-      <p class="lead">${approved ? 'Compra simulada concluída. Agora conte como foi sua experiência.' : 'Você chegou ao Café do Parque. Pague a compra simulada de R$ 35,00.'}</p>
-      ${screenName ? '' : approved ? `<button class="btn" data-action="start-survey">Iniciar questionário ${icon('arrow')}</button>`
-        : `<div class="note">CPF fictício para o teste: <strong>final 1234</strong>${canLeave ? '<br><button class="link" data-action="review-token">Rever token do app</button>' : ''}</div>`}
-      ${canLeave ? '<button class="link" data-action="return-bank">Voltar ao app bancário</button>' : ''}
-    </div>
-    <div class="stage"><div class="device terminal" role="group" aria-label="Maquininha Smart POS simulada">
-      <div class="terminal-brand" aria-hidden="true"><span>${icon('nfc')}</span></div>
-      <div class="terminal-frame">
-        <div class="pos-status" aria-hidden="true"><span>${icon('signal')}</span><span>10:24</span><span>100% ${icon('battery')}</span></div>
-        <div class="terminal-display">${terminalContent()}<p role="status" class="error" id="terminal-feedback">${screenName ? '' : escapeHtml(terminalMessage)}</p></div>
-      </div>
-      <div class="hardware-keys" aria-label="Botões físicos da maquininha">
-        <button class="key cancel" aria-label="Cancelar operação" data-action="cancel-payment" ${canLeave && current.stage !== 'terminal' ? '' : 'disabled'}>×</button>
-        <button class="key del" aria-label="Voltar uma tela na maquininha" data-action="${screenName ? 'journey-back' : 'terminal-back'}" ${screenName || canLeave && current.stage !== 'terminal' ? '' : 'disabled'}>←</button>
-        <button class="key ok" aria-label="Confirmar na maquininha" data-action="${activeEntry ? 'validate-token' : 'confirm-payment'}" ${activeEntry || confirm ? '' : 'disabled'}>⏻</button>
-      </div>
-    </div></div>
-  </section>`;
+const storageKey = 'pix-token:produto:v1';
+const merchant = 'Café do Parque';
+const demoId = '1234';
+const startingBalance = 425000;
+const screens = ['intro','buyer','token','sale','payment','confirm','paid'];
+const brl = new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
+const money = cents => brl.format(cents/100);
+const dateTime = new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'});
+const escape = value => String(value ?? '').replace(/[&<>"']/g,key=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[key]));
+const heading = (label,id='device-title') => `<h2 id="${id}" tabindex="-1">${label}</h2>`;
+const button = (label,action,style='') => `<button class="btn ${style}" type="button" data-action="${action}">${label}</button>`;
+
+function initialState() {
+  return {view:'intro',balance:startingBalance,token:null,sale:null,receipt:null};
 }
-function survey() {
-  if (currentScreenName() === 'end') {
-    return `${stepper(2)}<section class="center-card" aria-labelledby="device-title">${endConfirmation()}</section>`;
-  }
-  const index = current.page;
-  const q = questions[index];
-  const answer = current.answers[index];
-  return `${stepper(2)}<section class="center-card" aria-labelledby="stage-title">
-    <p class="eyebrow">Etapa 3 de 3</p><h2 id="stage-title" tabindex="-1">Questionário</h2>
-    <p class="hint">Pergunta ${index+1} de ${questions.length}</p>
-    <progress value="${index+1}" max="${questions.length}" aria-label="Progresso do questionário"></progress>
-    <form id="survey" novalidate>
-      <fieldset><legend>${q.title}</legend>
-      ${q.options ? `<div class="options">${q.options.map((option,i) => `<label class="option"><input type="radio" name="answer" value="${i+1}" ${answer === i+1 ? 'checked' : ''}>${option}</label>`).join('')}</div>`
-        : `<label class="sr-only" for="feedback">Comentário opcional</label><textarea id="feedback" name="answer" maxlength="1200" placeholder="Comentário opcional" aria-describedby="feedback-hint">${escapeHtml(answer)}</textarea><p class="hint" id="feedback-hint">Evite incluir dados pessoais ou bancários.</p>`}
-      </fieldset><p class="error" id="survey-error" role="alert" hidden></p>
-      <div class="actions">${index > 0 ? '<button class="btn alt" type="button" data-action="previous-question">Voltar</button>' : '<span></span>'}
-      <button class="btn">${index === questions.length-1 ? 'Enviar respostas' : 'Próxima pergunta'} ${icon('arrow')}</button></div>
-    </form>
-  </section>`;
-}
-function done() {
-  const completed = current.status === 'concluido';
-  return `<section class="center-card" aria-labelledby="stage-title">
-    <span class="good">${icon(completed ? 'check' : 'history')}</span><h2 id="stage-title" tabindex="-1">${completed ? 'Teste concluído' : 'Teste encerrado'}</h2>
-    <p class="lead">Obrigado por participar. Seu registro é <strong>${shortId(current.id)}</strong>.</p>
-    <p class="hint" id="sync-status" role="status">${escapeHtml(storageNotice || 'Baixe o registro se precisar guardar uma cópia do teste.')}</p>
-    <div class="actions"><button class="btn alt" id="retry-sync" data-action="retry-sync" hidden>Tentar enviar novamente</button><button class="btn" data-action="download-own">Baixar meu registro</button><button class="btn alt" data-action="reset">Iniciar novo teste</button></div>
-  </section>`;
-}
-const statuses = {'em andamento':'Em andamento', concluido:'Concluído', encerrado:'Encerrado'};
-function validAuthorization(token) {
-  return token && [token.limit,token.spent,token.used,token.createdAt].every(n=>Number.isSafeInteger(n) && n >= 0)
-    && token.used <= token.uses && token.spent <= token.limit
-    && /^[0-9]{6}$/.test(token.code) && [30,120,1440].includes(token.minutes)
-    && [1,3,5].includes(token.uses) && typeof token.canceled === 'boolean';
-}
-function validRecord(r) {
-  if (!r || typeof r !== 'object' || !/^[0-9a-f]{32}$/.test(r.id)
-      || typeof r.name !== 'string' || !r.name.trim() || r.name.length > 60
-      || !Object.hasOwn(statuses,r.status) || !Object.hasOwn(scenarios,r.stage)
-      || !/^[0-9]{6}$/.test(r.token)) return false;
-  const goodTime = t => Number.isSafeInteger(t) && t >= r.startedAt && t <= 8640000000000000;
-  const goodCount = n => Number.isSafeInteger(n) && n >= 0;
-  return goodTime(r.startedAt) && r.startedAt > 0 && goodTime(r.updatedAt)
-    && ['bankAt','terminalAt','paidAt','surveyAt','endedAt'].every(k => r[k] === null || goodTime(r[k]))
-    && ['wrong','retries','checks','review','idErrors','canceledPayments'].every(k => goodCount(r[k]))
-    && goodCount(r.page) && r.page < questions.length
-    && r.config && typeof r.config.amount === 'string' && r.config.amount.length <= 22
-    && goodCount(r.config.limit) && [0,30,120,1440].includes(r.config.minutes) && [0,1,3,5].includes(r.config.uses)
-    && (r.authorization === null || validAuthorization(r.authorization))
-    && Array.isArray(r.archived) && r.archived.every(validAuthorization)
-    && Array.isArray(r.answers) && r.answers.length === questions.length
-    && r.answers.slice(0,4).every(a => a === null || Number.isInteger(a) && a >= 1 && a <= 5)
-    && typeof r.answers[4] === 'string' && r.answers[4].length <= 1200
-    && Array.isArray(r.trail) && r.trail.length > 0
-    && r.trail.every(step => step && Object.hasOwn(scenarios,step.stage) && goodTime(step.at))
-    && (r.status === 'em andamento' ? r.endedAt === null : r.endedAt !== null)
-    && (!['generated','terminal','identification','entry','confirm','processing','paid','survey','done'].includes(r.stage) || r.authorization !== null)
-    && (r.status !== 'concluido' || (r.stage === 'done' && r.bankAt !== null && r.terminalAt !== null
-      && r.paidAt !== null && r.surveyAt !== null && r.answers.slice(0,4).every(a => a !== null)));
-}
-function duration(r,start,end) {
-  return r[start] === null || r[end] === null ? NaN : Math.max(0,r[end] - r[start]);
-}
-function stat(label,num,sub,symbol) {
-  return `<div class="kpi"><small>${label}</small>${icon(symbol)}<strong>${num}</strong>${sub ? `<small>${sub}</small>` : ''}</div>`;
-}
-function bar(label,value,max,result) {
-  return `<div class="bar-row"><span>${label}</span><span class="bar" aria-hidden="true"><span style="--value:${max ? Math.round(value/max*100) : 0}%"></span></span><strong>${result}</strong></div>`;
-}
-function decimal(n) {
-  return Number.isFinite(n) ? n.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1}) : '—';
-}
-function dashboard() {
-  const records = readRecords();
-  const completed = records.filter(r => r.status === 'concluido');
-  const total = records.length;
-  const paid = records.filter(r => r.paidAt !== null);
-  const surveys = completed.length;
-  const conversion = total ? `${Math.round(surveys / total * 100)}%` : '—';
-  return `<section class="dashboard" aria-labelledby="stage-title">
-    <div class="dash-head"><div><p class="eyebrow">Área administrativa</p><h2 id="stage-title" tabindex="-1">Resultados do teste</h2><p class="hint">Inclui os resultados recebidos online e os registros locais ou importados neste navegador.</p></div>
-      <div class="actions dash-actions">
-        <button class="btn alt" data-action="refresh-results" ${adminLoading ? 'disabled' : ''}>${icon('refresh')} Atualizar resultados</button>
-        <input type="file" id="import-file" accept="application/json,.json" hidden>
-        <button class="btn alt" data-action="import-results">${icon('upload')} Importar JSON</button>
-        <button class="btn alt" data-action="export-json" ${total ? '' : 'disabled'}>Exportar JSON</button>
-        <button class="btn" data-action="export-csv" ${total ? '' : 'disabled'}>${icon('download')} Exportar CSV</button>
-      </div>
-    </div>
-    ${adminLoading ? '<p class="hint" role="status">Carregando resultados online…</p>' : ''}
-    ${adminLoadError ? `<p class="error" role="alert">${escapeHtml(adminLoadError)}</p>` : ''}
-    ${storageNotice ? `<p class="error">${escapeHtml(storageNotice)}</p>` : ''}
-    <p class="hint" role="status" ${adminNotice ? '' : 'hidden'}>${escapeHtml(adminNotice)}</p>
-    <div class="kpis">
-      ${stat('Sessões iniciadas',total,`${records.filter(r=>r.status==='em andamento').length} em andamento`,'phone')}
-      ${stat('Testes concluídos',surveys,`${conversion} das sessões iniciadas`,'check')}
-      ${stat('Tempo médio da compra',elapsed(average(paid.map(r => duration(r,'startedAt','paidAt')))),'Do início ao pagamento','history')}
-      ${stat('Revisitas ao token',records.reduce((sum,r)=>sum+r.review,0),'Consultas na etapa da maquininha','pix')}
-    </div>
-    <div class="charts">
-      <section class="panel"><h3>Progresso por etapa</h3>
-        ${bar('Iniciaram o teste',total,total,total)}
-        ${bar('Geraram o token',records.filter(r => r.bankAt !== null).length,total,records.filter(r => r.bankAt !== null).length)}
-        ${bar('Concluíram a compra',paid.length,total,paid.length)}
-        ${bar('Enviaram respostas',surveys,total,surveys)}
-      </section>
-      <section class="panel"><h3>Notas médias do questionário</h3><p class="hint">Escala de 1 a 5 · ${surveys} teste(s) concluído(s)</p>
-        ${['Configurar o Pix Token','Troca de dispositivo','Digitar o token','Confiança sem o celular'].map((label,i)=>{
-          const value = average(completed.map(r => r.answers[i]));
-          return bar(label,Number.isFinite(value) ? value : 0,5,decimal(value));
-        }).join('')}
-      </section>
-    </div>
-    <section class="panel"><h3>Sessões individuais</h3>
-    ${total ? `<div class="table-wrap" tabindex="0" aria-label="Tabela de sessões"><table>
-      <thead><tr><th scope="col">Participante</th><th scope="col">Início</th><th scope="col">Status</th><th scope="col">Última etapa</th><th scope="col">Tempo da compra</th><th scope="col">Erros de código</th><th scope="col"><span class="sr-only">Ações</span></th></tr></thead>
-      <tbody>${records.map(r=>`<tr><td><strong>${escapeHtml(r.name)}</strong><br><small>${shortId(r.id)}</small></td>
-        <td>${stamp(r.startedAt)}</td><td><span class="status-pill ${r.status === 'concluido' ? '' : 'pending'}">${statuses[r.status]}</span></td>
-        <td>${scenarios[r.stage]}</td><td>${elapsed(duration(r,'startedAt','paidAt'))}</td><td>${r.wrong}</td>
-        <td><button class="link" data-action="details" data-id="${r.id}" aria-label="Ver detalhes do registro ${shortId(r.id)}">Detalhes</button></td></tr>`).join('')}</tbody>
-    </table></div>` : '<p class="hint">Os registros vão aparecer aqui depois que alguém iniciar um teste ou quando você importar um arquivo.</p>'}
-    </section>
-  </section>`;
-}
-function detail(record) {
-  const info = (label,value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
-  return `<section class="center-card" aria-labelledby="stage-title">
-    <div class="actions"><button class="btn alt" data-action="admin-back">${icon('back')} Voltar aos resultados</button></div>
-    <h2 id="stage-title" tabindex="-1">Registro ${shortId(record.id)}</h2>
-    <dl class="detail-grid">
-    ${info('Participante',escapeHtml(record.name))}${info('Status',statuses[record.status])}
-    ${info('App bancário',elapsed(duration(record,'startedAt','bankAt')))}
-    ${info('Maquininha',elapsed(duration(record,'terminalAt','paidAt')))}
-    ${info('Questionário',record.status === 'concluido' ? elapsed(duration(record,'surveyAt','endedAt')) : '—')}
-    ${info('Erros de código',record.wrong)}${info('Erros de identificação',record.idErrors)}
-    ${info('Operações canceladas na maquininha',record.canceledPayments)}
-    ${info('Confirmações com código incompleto',record.checks)}${info('Consultas ao token',record.review)}
-    ${info('Outras opções tocadas no app ou na maquininha',record.retries)}
-    ${record.authorization ? info('Configuração do último token',`${currency(record.authorization.limit)} · ${validityLabel(record.authorization.minutes)} · ${useLabel(record.authorization.uses)}`) : ''}
-  </dl><h3>Respostas</h3>
-  <ol class="responses">${questions.map((q,i)=>`<li><strong>${q.title}</strong><p>${escapeHtml(q.options ? q.options[(record.answers[i] || 0)-1] || 'Sem resposta' : record.answers[i] || 'Sem comentário')}</p></li>`).join('')}</ol>
-  <details><summary>Etapas visitadas</summary><ol>${record.trail.map(step => `<li>${scenarios[step.stage]} · ${elapsed(step.at-record.startedAt)}</li>`).join('')}</ol></details>
-  </section>`;
-}
-function render(focusSelector = '#stage-title') {
-  app.dataset.view = view;
-  const inAdmin = view === 'admin' || view === 'login';
-  topTools.innerHTML = `<button data-action="${inAdmin ? 'exit-admin' : 'admin'}">${icon(inAdmin ? 'back' : 'lock')} ${inAdmin ? 'Voltar ao teste' : 'Área admin'}</button>`
-    + (view === 'journey' && !currentScreen() && current.stage !== 'processing' ? '<button data-action="end">Encerrar teste</button>' : '');
-  if (view === 'login') app.innerHTML = login();
-  else if (view === 'admin' && active) {
-    const record = adminRecordId ? readRecords().find(r=>r.id===adminRecordId) : null;
-    app.innerHTML = record ? detail(record) : dashboard();
-  } else if (view === 'done' && current) app.innerHTML = done();
-  else if (view === 'journey' && current) {
-    if (current.stage === 'survey') app.innerHTML = survey();
-    else if (terminalStages.includes(current.stage) && currentScreenName() !== 'review-token') app.innerHTML = terminal();
-    else app.innerHTML = bank();
-  } else app.innerHTML = intro();
-  showSyncStatus();
-  if (focusSelector) (app.querySelector(focusSelector) || app.querySelector('#intro-title') || app).focus();
-}
-function login() {
-  return `<section class="center-card" aria-labelledby="stage-title">
-    <span class="login-mark" aria-hidden="true">${icon('lock')}</span>
-    <h2 id="stage-title" tabindex="-1">Área administrativa</h2>
-    <p class="hint">Entre com o e-mail e a senha da sua conta de administrador.</p>
-    <form id="login">
-      <div><label for="username">E-mail</label><input id="username" name="email" type="email" autocomplete="username" maxlength="254" required></div>
-      <div><label for="password">Senha</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
-      <p class="error" id="login-error" role="alert" hidden>E-mail ou senha incorretos.</p>
-      <div class="actions"><button class="btn">Entrar</button><button class="btn alt" type="button" data-action="exit-admin">Cancelar</button></div>
-    </form>
-  </section>`;
-}
-async function signIn(form, fields) {
-  const button = form.querySelector('button[type="submit"], button:not([type])');
-  const error = form.querySelector('#login-error');
-  button.disabled = true;
-  error.hidden = true;
+function restore() {
   try {
-    const response = await postApi({action:'login',email:fields.get('email').trim(),password:fields.get('password')});
-    if (!form.isConnected) return;
-    if (response.status === 403 || response.status === 400) {
-      error.hidden = false;
-      error.textContent = 'E-mail ou senha incorretos.';
-      form.elements.password.focus();
-      form.elements.password.select();
-      return;
-    }
-    if (response.status === 429) {
-      error.hidden = false;
-      error.textContent = 'Aguarde alguns instantes antes de tentar novamente.';
-      return;
-    }
-    if (!response.ok) throw new Error('login');
-    const {accessToken} = await response.json();
-    if (!form.isConnected) return;
-    if (typeof accessToken !== 'string' || !accessToken) throw new Error('token');
-    adminAccessToken = accessToken;
-    active = true;
-    view = 'admin';
-    await refreshResults();
-  } catch {
-    if (!form.isConnected) return;
-    error.hidden = false;
-    error.textContent = 'O login está indisponível. Confira a conexão e tente novamente.';
-  } finally {
-    button.disabled = false;
-  }
+    const saved = JSON.parse(sessionStorage.getItem(storageKey));
+    if (saved && screens.includes(saved.view) && Number.isSafeInteger(saved.balance)) return saved;
+  } catch {}
+  return initialState();
 }
-async function refreshResults() {
-  if (view !== 'admin' || !active || adminLoading || !adminAccessToken) return;
-  const token = adminAccessToken;
-  adminLoading = true;
-  adminLoadError = '';
-  if (!adminRecordId) render();
-  try {
-    const rows = [];
-    let after = null;
-    do {
-      const params = after ? '?after=' + encodeURIComponent(after) : '';
-      const response = await fetch('/api/results'+params,{
-        headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(12000)
-      });
-      if (token !== adminAccessToken) return;
-      if (response.status === 401 || response.status === 403) {
-        active = false;
-        adminAccessToken = '';
-        remoteRecords = [];
-        adminRecordId = null;
-        adminLoading = false;
-        view = 'login';
-        render('#username');
-        const error = document.querySelector('#login-error');
-        error.textContent = 'Sua sessão expirou. Entre novamente.';
-        error.hidden = false;
-        return;
-      }
-      if (!response.ok) throw new Error('results');
-      const data = await response.json();
-      rows.push(...data.records.filter(validRecord));
-      after = data.next;
-    } while (after);
-    if (token === adminAccessToken) remoteRecords = rows;
-  } catch {
-    if (token === adminAccessToken) adminLoadError = 'Os resultados online estão indisponíveis. Atualize para tentar novamente.';
-  } finally {
-    if (token === adminAccessToken) {
-      adminLoading = false;
-      if (!adminRecordId) render(null);
-    }
-  }
+let state = restore();
+let credentials = {identification:'',code:''};
+let activeField = 'identification';
+let message = '';
+if (state.view === 'confirm') state.view = 'payment';
+document.querySelector('#mark').innerHTML = icon('pix');
+
+function save() {
+  try { sessionStorage.setItem(storageKey,JSON.stringify(state)); } catch {}
 }
-function download(filename,type,body) {
-  const url = URL.createObjectURL(new Blob([body],{type}));
-  const anchor = Object.assign(document.createElement('a'),{href:url,download:filename});
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url),1500);
+function navigate(view) {
+  state.view = view;
+  message = '';
+  save();
+  render();
 }
-function exportJson(records,name) {
-  download(name,'application/json',JSON.stringify({format:'pix-token-usabilidade',version:1,records},null,2));
+function fail(text) {
+  message = text;
+  const alert = document.querySelector('#device-error');
+  alert.textContent = text;
+  alert.hidden = false;
 }
-function exportCsv() {
-  const header = ['ID','Participante','Status','Início','Última etapa','Tempo app (s)','Tempo maquininha (s)',
-    'Tempo compra (s)','Erros de código','Erros de identificação','Código incompleto','Consultas ao token','Outras opções','Operações canceladas',
-    ...questions.map(q=>q.title)];
-  const secs = n => Number.isFinite(n) ? Math.round(n/1000) : '';
-  const lines = readRecords().map(r => [r.id,r.name,statuses[r.status],new Date(r.startedAt).toISOString(),scenarios[r.stage],
-    secs(duration(r,'startedAt','bankAt')),secs(duration(r,'terminalAt','paidAt')),secs(duration(r,'startedAt','paidAt')),
-    r.wrong,r.idErrors,r.checks,r.review,r.retries,r.canceledPayments,...r.answers]);
-  const cell = value => {
-    const text = String(value ?? '');
-    const safe = /^[\s\u0000-\u001f]*[=+@-]/u.test(text) || /^[\t\r\n]/u.test(text) ? "'" + text : text;
-    return '"' + safe.replaceAll('"','""') + '"';
-  };
-  download('pix-token-resultados.csv','text/csv;charset=utf-8','\uFEFF'+[header,...lines].map(row=>row.map(cell).join(';')).join('\r\n'));
+function parseCents(value) {
+  const amount = value.trim();
+  if (!/^\d{1,5}(?:[.,]\d{1,2})?$/.test(amount)) return 0;
+  const [whole,fraction=''] = amount.replace(',','.').split('.');
+  return Number(whole)*100 + Number(fraction.padEnd(2,'0'));
 }
-async function importResults(file) {
-  if (!file) return;
-  try {
-    if (file.size > 10_000_000) throw new Error('size');
-    const data = JSON.parse(await file.text());
-    if (data?.format !== 'pix-token-usabilidade' || data.version !== 1 || !Array.isArray(data.records)
-        || data.records.some(r => !validRecord(r))) throw new Error('format');
-    if (!active || view !== 'admin') return;
-    const existing = new Map(readRecords().map(r=>[r.id,r]));
-    let count = 0;
-    for (const r of data.records) {
-      const previous = existing.get(r.id);
-      if (previous && (r.updatedAt <= previous.updatedAt || previous.status !== 'em andamento' && r.status === 'em andamento')) continue;
-      storeRecord(r);
-      existing.set(r.id,r);
-      count++;
-    }
-    adminNotice = count ? `${count} registro(s) importado(s) ou atualizado(s).` : 'O arquivo não trouxe registros novos.';
-  } catch {
-    if (active && view === 'admin') adminNotice = 'Arquivo inválido ou acima de 10 MB. Selecione um JSON exportado pelo Pix Token.';
-  }
-  if (active && view === 'admin') render();
-}
-function activeValue() {
-  return current.stage === 'identification' ? draftId : draftEntry;
-}
-function setEntry(value) {
-  const identifying = current.stage === 'identification';
-  const digits = String(value).replace(/\D/g,'').slice(0,identifying ? 4 : 6);
-  if (identifying) draftId = digits;
-  else draftEntry = digits;
-  const input = document.querySelector('#terminal-token');
-  if (input && input.value !== digits) input.value = digits;
-  if (!terminalMessage) return;
-  terminalMessage = '';
-  const feedback = document.querySelector('#terminal-feedback');
-  if (feedback) feedback.textContent = '';
-  input?.removeAttribute('aria-invalid');
-}
-function showFeedback(target,message) {
-  const node = document.querySelector(target);
-  if (node) node.textContent = message;
-}
-function authorizationError() {
-  const token = auth();
-  if (!token || token.canceled) return 'Token cancelado. Volte ao app e crie outro token.';
-  if (Date.now() >= token.createdAt+token.minutes*60000) return 'Token expirado. Volte ao app e crie outro token.';
-  if (!usesLeft(token)) return 'Limite de utilizações atingido. Crie outro token no app.';
-  if (remaining(token) < paymentCents) return 'Saldo insuficiente para esta compra. Crie outro token no app.';
+function tokenError() {
+  if (!state.token) return 'Gere um Pix Token no app do comprador.';
+  if (Date.now() >= state.token.expiresAt) return 'O Pix Token expirou. Gere outro no app.';
+  if (!state.token.uses) return 'O Pix Token atingiu o limite de utilizações. Gere outro no app.';
+  if (state.sale.amount > state.token.limit || state.sale.amount > state.balance) return 'O valor da venda supera o saldo ou o limite do Pix Token.';
   return '';
 }
-function validateToken() {
-  if (view !== 'journey' || !['identification','entry'].includes(current.stage)) return;
-  const identifying = current.stage === 'identification';
-  const number = identifying ? 4 : 6;
-  const value = activeValue();
-  let message = '';
-  if (value.length !== number) {
-    message = `Digite os ${number} números solicitados.`;
-    current.checks++;
-  } else if (identifying && value !== demoCpf) {
-    message = 'Identificação incorreta. Confira o CPF fictício do teste.';
-    current.idErrors++;
-  } else if (!identifying && value !== auth()?.code) {
-    message = 'Código inválido. Confira o Pix Token e tente novamente.';
-    current.wrong++;
-  } else if (!identifying) {
-    message = authorizationError();
-  }
-  if (message) {
-    terminalMessage = message;
-    showFeedback('#terminal-feedback',message);
-    const input = document.querySelector('#terminal-token');
-    input.setAttribute('aria-invalid','true');
-    input.focus();
-    if (value.length === number) input.select();
-    saveCurrent();
+function newToken(fields) {
+  const limit = parseCents(String(fields.get('limit') ?? ''));
+  const hours = Number(fields.get('hours'));
+  const uses = Number(fields.get('uses'));
+  if (!limit || limit > state.balance) {
+    fail('Informe um limite válido, até o saldo disponível.');
     return;
   }
-  if (identifying) {
-    draftId = '';
-    changeStage('entry','#device-title');
-  } else changeStage('confirm','#device-title');
+  if (![1,4,24].includes(hours) || ![1,3,5].includes(uses)) return;
+  state.token = {
+    limit,uses,expiresAt:Date.now()+hours*3600000,
+    code:String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6,'0')
+  };
+  credentials = {identification:'',code:''};
+  navigate('token');
 }
-function processPayment() {
-  const id = current.id;
-  setTimeout(() => {
-    if (current?.id !== id || current.stage !== 'processing') return;
-    auth().spent += paymentCents;
-    auth().used++;
-    current.paidAt = Date.now();
-    draftEntry = '';
-    if (view === 'journey') changeStage('paid','#device-title');
-    else {
-      current.stage = 'paid';
-      current.trail.push({stage:'paid',at:Date.now()});
-      saveCurrent();
-      if (view === 'admin' && active && !adminRecordId) render(null);
-    }
-  },650);
-}
-function parseMoney(value) {
-  const raw = value.trim().replace(/\s/g,'');
-  if (/^\d{1,6}\.\d{1,2}$/.test(raw)) return Math.round(Number(raw)*100);
-  if (!/^(\d{1,6}|\d{1,3}(\.\d{3}){1,2})(,\d{1,2})?$/.test(raw)) return 0;
-  const cents = Math.round(Number(raw.replace(/\./g,'').replace(',','.'))*100);
-  return cents > 99_999_999 ? 0 : cents;
-}
-function generateToken() {
-  if (current.stage !== 'review') return;
-  if (auth()) {
-    if (tokenStatus(auth()) === 'Ativo') auth().canceled = true;
-    current.archived.push(auth());
-    current.token = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6,'0');
-  }
-  current.authorization = {...config(),code:current.token,createdAt:Date.now(),spent:0,used:0,canceled:false};
-  current.bankAt ??= Date.now();
-  changeStage('generated','#device-title');
-}
-function journeyAction(action,button) {
-  switch (action) {
-    case 'journey-back': backInJourney(); break;
-    case 'open-token': changeStage('token','#device-title'); break;
-    case 'go-home': changeStage('home','#device-title'); break;
-    case 'bank-back': changeStage(button.dataset.target,'#device-title'); break;
-    case 'begin-config':
-      if (auth() && tokenStatus(auth()) === 'Ativo') openJourneyScreen('replace-token');
-      else changeStage('limit','#device-title');
-      break;
-    case 'allow-config': changeStage('limit','#device-title'); break;
-    case 'set-limit': {
-      const cents = Number(button.dataset.value);
-      config().limit = cents;
-      config().amount = (cents/100).toLocaleString('pt-BR',{minimumFractionDigits:2});
-      document.querySelector('#limit-amount').value = config().amount;
-      document.querySelectorAll('.amount-presets button').forEach(el=>el.setAttribute('aria-pressed',String(el === button)));
-      showFeedback('#app-feedback','');
-      saveCurrent();
-      break;
-    }
-    case 'limit-next':
-      config().limit = parseMoney(config().amount);
-      if (!config().limit) {
-        showFeedback('#app-feedback','Informe um limite maior que zero. Exemplo: 100,00.');
-        document.querySelector('#limit-amount').focus();
-        break;
-      }
-      changeStage('options','#device-title');
-      break;
-    case 'options-next':
-      if (!config().minutes || !config().uses) {
-        showFeedback('#app-feedback','Selecione a validade e a quantidade de utilizações.');
-        document.querySelector(`#options-form [name="${config().minutes ? 'uses' : 'minutes'}"]`).focus();
-        break;
-      }
-      changeStage('review','#device-title');
-      break;
-    case 'generate': generateToken(); break;
-    case 'show-active': changeStage('manage','#device-title'); break;
-    case 'show-history': changeStage('history','#device-title'); break;
-    case 'token-detail': {
-      const index = Number(button.dataset.value);
-      if (index === -1 ? auth() : current.archived[index]) openJourneyScreen('token-detail',{index});
-      break;
-    }
-    case 'cancel-token':
-      if (auth() && tokenStatus(auth()) === 'Ativo') openJourneyScreen('cancel-token');
-      break;
-    case 'confirm-cancel-token':
-      if (auth() && tokenStatus(auth()) === 'Ativo') auth().canceled = true;
-      changeStage('history','#device-title');
-      break;
-    case 'handoff':
-      if (!auth() || tokenStatus(auth())!=='Ativo') {
-        render();
-        say('O token ficou indisponível. Crie outro para prosseguir.');
-        break;
-      }
-      current.terminalAt ??= Date.now();
-      draftId = '';
-      draftEntry = '';
-      changeStage('terminal');
-      break;
-    case 'terminal-entry': changeStage('identification','#device-title'); break;
-    case 'terminal-back':
-      if (current.stage === 'confirm') changeStage('entry','#device-title');
-      else if (current.stage === 'entry') {
-        draftEntry = '';
-        changeStage('identification','#device-title');
-      } else {
-        draftId = '';
-        changeStage('terminal','#device-title');
-      }
-      break;
-    case 'out-of-scope':
-      current.retries++;
-      appMessage = 'Opção indisponível neste protótipo.';
-      showFeedback('#app-feedback',appMessage);
-      saveCurrent();
-      break;
-    case 'wrong-method':
-      current.retries++;
-      terminalMessage = 'Opção indisponível neste protótipo.';
-      showFeedback('#terminal-feedback',terminalMessage);
-      saveCurrent();
-      break;
-    case 'digit': setEntry(activeValue() + button.dataset.value); break;
-    case 'delete-digit': setEntry(activeValue().slice(0,-1)); break;
-    case 'validate-token': validateToken(); break;
-    case 'review-token':
-      current.review++;
-      saveCurrent();
-      openJourneyScreen('review-token');
-      break;
-    case 'return-bank': changeStage('generated','#device-title'); break;
-    case 'cancel-payment': openJourneyScreen('cancel-payment'); break;
-    case 'confirm-cancel-payment':
-      current.canceledPayments++;
-      draftId = '';
-      draftEntry = '';
-      changeStage('terminal','#device-title');
-      break;
-    case 'confirm-payment':
-      if (current.stage !== 'confirm') break;
-      terminalMessage = authorizationError();
-      if (terminalMessage) {
-        showFeedback('#terminal-feedback',terminalMessage);
-        break;
-      }
-      changeStage('processing','#device-title');
-      processPayment();
-      break;
-    case 'receipt': openJourneyScreen('receipt'); break;
-    case 'start-survey':
-      current.surveyAt = Date.now();
-      changeStage('survey');
-      break;
-    case 'previous-question':
-      current.page--;
-      saveCurrent();
-      render();
-      break;
-    case 'end': openJourneyScreen('end'); break;
-    case 'confirm-end':
-      current.status = 'encerrado';
-      current.endedAt = Date.now();
-      journeyScreens.length = 0;
-      saveCurrent();
-      view = 'done';
-      render();
-      break;
-  }
-}
-document.addEventListener('click', event => {
-  const button = event.target.closest('button[data-action]');
-  if (!button) return;
-  const {action} = button.dataset;
-  if (action === 'admin') { view = 'login'; render('#username'); return; }
-  if (action === 'exit-admin') {
-    active = false;
-    adminAccessToken = '';
-    remoteRecords = [];
-    adminLoading = false;
-    adminLoadError = '';
-    adminRecordId = null;
-    adminNotice = '';
-    view = current ? current.status === 'em andamento' ? 'journey' : 'done' : 'intro';
-    render(currentScreen() ? '#device-title' : '#stage-title');
+function newSale(fields) {
+  const amount = parseCents(String(fields.get('amount') ?? ''));
+  if (!amount) {
+    fail('Informe um valor acima de R$ 0,00, como 35,00.');
     return;
   }
-  if (view === 'admin' && active) {
-    if (action === 'details') {
-      adminRecordId = button.dataset.id;
-      render();
+  state.sale = {amount};
+  credentials = {identification:'',code:''};
+  activeField = 'identification';
+  navigate('payment');
+}
+function validatePayment() {
+  if (credentials.identification !== demoId) return fail('Confira a identificação fictícia. Use o final 1234.');
+  const error = tokenError();
+  if (error) return fail(error);
+  if (credentials.code !== state.token.code) return fail('Confira o código de seis dígitos no app do comprador.');
+  navigate('confirm');
+}
+function confirmPayment() {
+  if (state.view !== 'confirm' || !state.sale) return;
+  const error = tokenError();
+  if (error) return fail(error);
+  if (credentials.identification !== demoId || credentials.code !== state.token.code) return navigate('payment');
+  const amount = state.sale.amount;
+  state.balance -= amount;
+  state.token.limit -= amount;
+  state.token.uses--;
+  state.receipt = {amount,time:Date.now(),reference:crypto.randomUUID().slice(0,8).toUpperCase()};
+  state.sale = null;
+  credentials = {identification:'',code:''};
+  navigate('paid');
+}
+function intro() {
+  return `<section class="hero" aria-labelledby="intro-title">
+    <div class="intro">
+      <p class="eyebrow">${icon('pix')} Demonstração do produto</p>
+      <h1 id="intro-title" tabindex="-1">Compre e venda com Pix Token</h1>
+      <p class="lead">O comprador gera um código no app bancário. O vendedor abre a cobrança na maquininha e recebe a confirmação do pagamento.</p>
+      <div class="actions">
+        ${button('Comprar com Pix Token','buyer')}
+        ${button('Vender com Pix Token','seller','alt')}
+      </div>
+      <p class="hint">Compra simulada no Café do Parque com valores e dados fictícios.</p>
+    </div>
+    ${deviceArt()}
+  </section>
+  <section class="overview" aria-label="Etapas do pagamento">
+    ${overviewCard('phone','Comprador','Gere um Pix Token no app bancário')}
+    ${overviewCard('reader','Vendedor','Crie a cobrança e informe o código na maquininha')}
+    ${overviewCard('check','Confirmação','Confira o pagamento e o comprovante')}
+  </section>`;
+}
+
+function buyerContent() {
+  if (state.view === 'token' && state.token) {
+    const code = state.token.code;
+    if (Date.now() >= state.token.expiresAt || !state.token.uses || !state.token.limit) return `${heading('Pix Token indisponível')}<p>Gere um novo código para pagar.</p>${button('Gerar novo token','buyer')}`;
+    return `<div class="success-panel">${heading('Seu Pix Token')}<p>Informe este código na maquininha.</p>
+      <div class="token"><small>Código de seis dígitos</small><strong>${code.slice(0,3)} ${code.slice(3)}</strong></div>
+    </div>
+    ${summaryRows([['reader','Limite disponível',money(state.token.limit)],['history','Expira em',dateTime.format(state.token.expiresAt)],['shield','Utilizações restantes',state.token.uses]])}
+    ${button('Ir para a maquininha','seller')}
+    ${button('Gerar outro token','buyer','alt')}`;
+  }
+  return `${heading('Gerar Pix Token')}
+    <div class="balance"><small>Saldo disponível</small><strong>${money(state.balance)}</strong></div>
+    ${state.sale ? `<p class="device-note">Cobrança em aberto de <strong>${money(state.sale.amount)}</strong>.</p>` : ''}
+    <form id="create-token" class="product-form">
+      <label for="limit">Limite do Pix Token</label>
+      <div class="currency-field"><span>R$</span><input id="limit" name="limit" inputmode="decimal" maxlength="8" value="100,00" required></div>
+      <label for="hours">Validade</label>
+      <select id="hours" name="hours"><option value="1">1 hora</option><option value="4">4 horas</option><option value="24">24 horas</option></select>
+      <label for="uses">Quantidade de utilizações</label>
+      <select id="uses" name="uses"><option value="1">1 pagamento</option><option value="3">Até 3 pagamentos</option><option value="5">Até 5 pagamentos</option></select>
+      <button class="btn">Gerar código</button>
+    </form>`;
+}
+function terminalContent() {
+  switch (state.view) {
+    case 'sale':
+      return `${heading('Nova venda')}<p>${merchant}</p>
+        <form id="create-sale" class="product-form">
+          <label for="amount">Valor da venda</label>
+          <div class="currency-field"><span>R$</span><input id="amount" name="amount" inputmode="decimal" maxlength="8" value="35,00" required></div>
+          <button class="btn">Criar cobrança</button>
+        </form>`;
+    case 'payment':
+      return `${heading('Receber com Pix Token')}
+        <p>${merchant}</p><div class="amount">${money(state.sale.amount)}</div>
+        <form id="collect-payment" class="product-form">
+          <label for="identification">Final do CPF fictício</label>
+          <input id="identification" name="identification" class="token-entry" inputmode="numeric" autocomplete="off" maxlength="4" value="${escape(credentials.identification)}" placeholder="1234">
+          <label for="code">Código do Pix Token</label>
+          <input id="code" name="code" class="token-entry" inputmode="numeric" autocomplete="off" maxlength="6" value="${escape(credentials.code)}" placeholder="000000">
+          ${terminalKeys()}
+          <button class="btn">Conferir pagamento</button>
+        </form>`;
+    case 'confirm':
+      return `${heading('Conferir pagamento')}
+        ${summaryRows([['shop','Estabelecimento',merchant],['pix','Forma de pagamento','Pix Token'],['reader','Valor a pagar',money(state.sale.amount)]])}
+        ${button('Confirmar pagamento','confirm','')}
+        ${button('Voltar','payment','alt')}`;
+    default: {
+      const {amount,time,reference} = state.receipt;
+      return `<div class="success-panel"><span class="good">${icon('check')}</span>${heading('Pagamento confirmado')}</div>
+        <div class="amount">${money(amount)}</div>
+        ${summaryRows([['shop','Estabelecimento',merchant],['history','Data e hora',dateTime.format(time)],['survey','Comprovante',reference]])}
+        ${button('Imprimir comprovante','print','alt')}`;
     }
-    if (action === 'admin-back') { adminRecordId = null; render(); }
-    if (action === 'refresh-results') refreshResults();
-    if (action === 'import-results') document.querySelector('#import-file').click();
-    if (action === 'export-csv') exportCsv();
-    if (action === 'export-json') exportJson(readRecords(),'pix-token-registros.json');
-    return;
   }
-  if (view === 'done') {
-    if (action === 'retry-sync') scheduleUpload(0);
-    if (action === 'download-own') exportJson([current],`pix-token-${shortId(current.id)}.json`);
-    if (action === 'reset') reset();
-    return;
-  }
-  if (view === 'journey' && current) journeyAction(action,button);
+}
+const alertMarkup = () => `<p class="error" id="device-error" role="alert" ${message ? '' : 'hidden'}>${escape(message)}</p>`;
+function phone() {
+  return `<div class="device phone"><div class="screen">
+    <div class="status-bar"><span>9:41</span><span>${icon('signal')} ${icon('battery')}</span></div>
+    <div class="app-bar"><span>App bancário</span></div>
+    <div class="app-content">${buyerContent()}${alertMarkup()}</div>
+  </div></div>`;
+}
+function terminal() {
+  return `<div class="device terminal"><div class="terminal-brand"><span>${icon('nfc')}</span></div>
+    <div class="terminal-frame"><div class="pos-status"><span>Pix Token</span><span>${icon('battery')}</span></div>
+    <div class="terminal-display">${terminalContent()}${alertMarkup()}</div></div>
+    <div class="hardware-keys">${state.view === 'payment' ?
+      '<button class="key cancel" type="button" data-action="cancel-sale" aria-label="Cancelar cobrança">×</button><button class="key del" type="button" data-action="delete-digit" aria-label="Apagar dígito">⌫</button><span class="key ok" aria-hidden="true">✓</span>' :
+      '<span class="key cancel" aria-hidden="true">×</span><span class="key del" aria-hidden="true">⌫</span><span class="key ok" aria-hidden="true">✓</span>'
+    }</div>
+  </div>`;
+}
+function workspace() {
+  const buying = ['buyer','token'].includes(state.view);
+  const paid = state.view === 'paid';
+  return `<section class="journey product-workspace" aria-labelledby="journey-title">
+    <div class="side">
+      <p class="eyebrow">${icon(buying ? 'phone' : 'reader')} ${buying ? 'Comprador' : 'Vendedor'}</p>
+      ${heading(paid ? 'Venda recebida' : buying ? 'App do comprador' : 'Maquininha do vendedor','journey-title')}
+      <p class="lead">${paid ? 'A cobrança foi aprovada. O valor foi descontado do saldo simulado do comprador.' :
+        buying ? 'Prepare o código e defina quanto poderá ser usado nesta compra.' :
+          'Abra a cobrança e receba com o código gerado pelo comprador.'}</p>
+      ${state.view === 'payment' ? `<div class="note"><strong>Identificação fictícia</strong><br>Use o final 1234.</div>` : ''}
+      <div class="actions product-navigation">
+        ${paid ? button('Nova venda','sale') : ''}
+        ${button(buying ? 'Abrir maquininha' : (state.token ? 'Ver Pix Token no app' : 'Gerar token no app'),buying ? 'seller' : 'open-buyer','alt')}
+      </div>
+    </div>
+    <div class="stage" aria-label="${buying ? 'Mockup do iPhone' : 'Mockup da maquininha'}">${buying ? phone() : terminal()}</div>
+  </section>`;
+}
+function render({focus=true} = {}) {
+  app.dataset.view = state.view;
+  topTools.innerHTML = state.view === 'intro' ? '' : '<button type="button" data-action="intro">Início</button>';
+  app.innerHTML = state.view === 'intro' ? intro() : workspace();
+  if (focus) (document.querySelector('#device-title, #intro-title') || app).focus({preventScroll:true});
+}
+function updateField(field,value) {
+  const target = document.querySelector('#'+field);
+  if (!target) return;
+  credentials[field] = value.replace(/\D/g,'').slice(0,field==='code' ? 6 : 4);
+  target.value = credentials[field];
+}
+function sellerView() {
+  if (state.sale) return 'payment';
+  return state.view === 'token' && state.receipt ? 'paid' : 'sale';
+}
+app.addEventListener('input',event=>{
+  if (event.target.id in credentials) updateField(event.target.id,event.target.value);
 });
-document.addEventListener('input', event => {
-  if (event.target.id === 'terminal-token') setEntry(event.target.value);
-  if (event.target.id === 'limit-amount') {
-    config().amount = event.target.value;
-    config().limit = parseMoney(config().amount);
-    document.querySelectorAll('.amount-presets button').forEach(el=>el.setAttribute('aria-pressed',String(Number(el.dataset.value)===config().limit)));
-    showFeedback('#app-feedback','');
-    saveCurrent();
-  }
-  if (event.target.id === 'feedback' && current?.stage === 'survey') {
-    current.answers[4] = event.target.value;
-    saveCurrent();
-  }
+app.addEventListener('focusin',event=>{
+  if (event.target.id in credentials) activeField = event.target.id;
 });
-document.addEventListener('change', event => {
-  if (event.target.id === 'import-file' && active && view === 'admin') importResults(event.target.files[0]);
-  if (event.target.matches('#options-form input[type=radio]')) {
-    config()[event.target.name] = Number(event.target.value);
-    showFeedback('#app-feedback','');
-    saveCurrent();
-  }
-  if (event.target.matches('#survey input[type=radio]') && current?.stage === 'survey') {
-    current.answers[current.page] = Number(event.target.value);
-    document.querySelector('#survey-error').hidden = true;
-    saveCurrent();
-  }
-});
-document.addEventListener('submit', event => {
-  const form = event.target;
-  const fields = new FormData(form);
+app.addEventListener('submit',event=>{
   event.preventDefault();
-  if (form.id === 'intake') {
-    const name = fields.get('participant').trim();
-    if (!name) {
-      const field = form.elements.participant;
-      field.setCustomValidity('Informe um código ou apelido.');
-      field.reportValidity();
-      field.addEventListener('input',()=>field.setCustomValidity(''),{once:true});
-      return;
-    }
-    start(name);
-  }
-  if (form.id === 'login') signIn(form, fields);
-  if (form.id === 'token-form') validateToken();
-  if (form.id === 'limit-form') journeyAction('limit-next');
-  if (form.id === 'options-form') journeyAction('options-next');
-  if (form.id === 'survey' && view === 'journey' && current.stage === 'survey') {
-    if (current.page < questions.length - 1) {
-      if (!fields.has('answer')) {
-        const error = document.querySelector('#survey-error');
-        error.hidden = false;
-        error.textContent = 'Selecione uma resposta para continuar.';
-        form.querySelector('input').focus();
-        return;
-      }
-      current.answers[current.page] = Number(fields.get('answer'));
-      current.page++;
-      saveCurrent();
-      render();
-      return;
-    }
-    current.answers[4] = fields.get('answer').trim();
-    current.status = 'concluido';
-    current.endedAt = Date.now();
-    view = 'done';
-    changeStage('done');
-  }
+  const fields = new FormData(event.target);
+  if (event.target.id === 'create-token') newToken(fields);
+  if (event.target.id === 'create-sale') newSale(fields);
+  if (event.target.id === 'collect-payment') validatePayment();
 });
-window.addEventListener('storage', event => {
-  if (view === 'admin' && active && !adminRecordId && event.key?.startsWith(recordPrefix)) render(null);
-});
-window.addEventListener('online', () => scheduleUpload(0));
-window.addEventListener('pagehide', () => {
-  if (!current) return;
-  const upload = uploads.get(current.id);
-  if (upload && new TextEncoder().encode(JSON.stringify(upload)).length < 60000) {
-    postApi(upload,true).catch(()=>{});
+document.addEventListener('click',event=>{
+  const control = event.target.closest('[data-action]');
+  if (!control) return;
+  const action = control.dataset.action;
+  if (action === 'seller') return navigate(sellerView());
+  if (action === 'open-buyer') return navigate(state.token ? 'token' : 'buyer');
+  if (action === 'confirm') return confirmPayment();
+  if (action === 'cancel-sale') {
+    state.sale = null;
+    credentials = {identification:'',code:''};
+    return navigate('sale');
   }
+  if (action === 'digit') return updateField(activeField,credentials[activeField]+control.dataset.value);
+  if (action === 'delete-digit') return updateField(activeField,credentials[activeField].slice(0,-1));
+  if (action === 'print' && state.view === 'paid') return window.print();
+  if (screens.includes(action)) navigate(action);
 });
-restoreUploads();
-resume();
-render(null);
+render({focus:false});
 </script>
 </body>
 </html>
