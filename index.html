@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#082f3e">
-<title>Pix Token | Compra e venda</title>
+<title>Pix Token — Do app à maquininha</title>
+<meta name="description" content="Conheça o Pix Token e simule uma compra presencial, da geração do código até o comprovante na maquininha.">
 <!-- Mulish font license
 Copyright 2016 The Mulish Project Authors (https://github.com/googlefonts/mulish)
 
@@ -945,11 +946,150 @@ tbody tr:hover { background:#fbfbfd }
   .product-visual { background:#062a38; }
   .product-visual img { object-fit:contain; min-height:0; height:auto; }
 }
+@media screen {
+  :root {
+    --launch-ink:#051b27;
+    --launch-paper:#ecfcff;
+    --launch-mint:#82f9de;
+    --launch-muted:#a8c7cf;
+    --launch-stroke:#94e6e42e;
+  }
+  html { scroll-behavior:smooth; scroll-padding-top:82px }
+  body { background:var(--launch-ink) }
+  .top { position:sticky; top:0; z-index:10; background:#061d2ade; border-color:var(--launch-stroke) }
+  .top-inner { min-height:66px }
+  .launch-brand { appearance:none; background:none; border:0; cursor:pointer; padding:0; white-space:nowrap; color:var(--launch-paper) }
+  .launch-brand .mark { width:29px; height:29px; border-radius:8px }
+  .launch-brand .ico { width:16px; height:16px }
+  .top-tools { align-items:center; gap:clamp(5px,2vw,24px); flex-wrap:nowrap }
+  .top-tools a { color:#c3dce1; font-size:.86rem; font-weight:580; text-decoration:none; white-space:nowrap }
+  .top-tools a:hover { color:var(--launch-paper) }
+  .top-tools .top-demo { min-height:35px; border:1px solid #7ff8dd63; color:var(--launch-mint); background:#7ef4dc0c; border-radius:999px; padding:0 16px }
+  .top-tools .top-demo:hover { background:#80f9df26 }
+  main[data-view=intro] { width:100%; display:block; padding:0; min-height:0 }
+  .launch-shell { width:min(1260px,calc(100% - 112px)); margin-inline:auto }
+  .launch-hero {
+    display:grid; justify-items:center; position:relative; isolation:isolate; overflow:hidden;
+    text-align:center; min-height:clamp(690px,calc(100svh - 66px),990px); background:#041720;
+    border-bottom:1px solid var(--launch-stroke);
+  }
+  .hero-type {
+    z-index:2; grid-area:1/1; align-self:start; width:min(92%,1100px);
+    padding-top:clamp(58px,7vw,110px);
+  }
+  .hero-type h1 { margin:0; color:var(--launch-paper); font-size:clamp(3rem,7.25vw,7.7rem); font-weight:660; line-height:.93; letter-spacing:-.086em; text-wrap:balance }
+  .hero-type h1 span { color:var(--launch-mint); text-shadow:0 0 62px #6dffe03d }
+  .hero-type p { margin:24px auto; color:#c0dbe2; font-size:clamp(1rem,1.55vw,1.3rem); line-height:1.5 }
+  .launch-cta.btn { min-height:49px; color:#05251f; border-radius:999px; padding:0 20px; gap:12px; box-shadow:0 7px 30px #67f6d245; font-size:.94rem }
+  .launch-cta .ico { width:17px; height:17px }
+  .launch-shot {
+    position:absolute; inset:auto 0 0; height:69%; margin:0; display:grid; place-items:center; z-index:0;
+    background:radial-gradient(ellipse at 50% 55%,#124650 0%,#041720 70%);
+    mask-image:linear-gradient(180deg,transparent,#000 18%,#000 94%,transparent);
+  }
+  .launch-shot img {
+    display:block; width:min(100%,1120px); height:100%; object-fit:cover; object-position:center 57%;
+    mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);
+    animation:unveil-hardware 1.15s cubic-bezier(.19,1,.22,1) both;
+  }
+  .launch-shot::after { position:absolute; content:""; inset:0; background:linear-gradient(180deg,#041720 0%,transparent 43%,transparent 85%,#041720); pointer-events:none }
+  .launch-scroll {
+    position:absolute; z-index:2; bottom:25px; left:50%; transform:translateX(-50%);
+    display:flex; align-items:center; gap:9px; padding:10px 14px; color:#c1dce2; font-size:.81rem; text-decoration:none;
+    border:1px solid var(--launch-stroke); background:#041720bd; backdrop-filter:blur(8px); border-radius:999px; white-space:nowrap;
+  }
+  .launch-scroll span { color:var(--launch-mint) }
+  .launch-scroll:hover { color:white; border-color:var(--launch-mint) }
+  .launch-chapters { padding:clamp(77px,10vw,150px) 0; }
+  .chapter-intro { display:grid; grid-template-columns:1fr minmax(14rem,27ch); align-items:end; gap:28px; margin-bottom:clamp(38px,5.5vw,80px) }
+  .chapter-intro h2,.launch-finale h2 {
+    margin:0; font-size:clamp(2.7rem,6.4vw,6.7rem); color:var(--launch-paper); line-height:.96; letter-spacing:-.076em; font-weight:630;
+  }
+  .chapter-intro em { font-style:normal; color:var(--launch-mint) }
+  .chapter-intro p,.launch-finale p { margin:0; color:var(--launch-muted); font-size:clamp(1rem,1.25vw,1.19rem); line-height:1.55 }
+  .chapter {
+    position:relative; isolation:isolate; overflow:hidden; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.32fr);
+    min-height:clamp(420px,41vw,540px); border:1px solid var(--launch-stroke); border-radius:22px; background:#06232f;
+  }
+  .chapter+.chapter { margin-top:14px }
+  .chapter-copy { z-index:1; align-self:center; padding:clamp(25px,5.4vw,76px); padding-right:12px; }
+  .chapter-role { margin:0 0 24px; display:flex; gap:9px; align-items:center; color:var(--launch-mint); font-size:.84rem; font-weight:600 }
+  .chapter-role .ico { width:17px; height:17px }
+  .chapter-copy h3 { margin:0; color:var(--launch-paper); font-size:clamp(2rem,4.55vw,4.9rem); line-height:1; letter-spacing:-.068em; font-weight:640 }
+  .chapter-copy p:not(.chapter-role) { max-width:31ch; color:#c1dae1; font-size:1rem; line-height:1.55; margin:19px 0 13px }
+  .chapter .launch-link.btn { padding:4px 0; color:var(--launch-mint); border:0; background:none; box-shadow:none; text-align:left; font-size:.92rem; gap:9px }
+  .chapter .launch-link.btn:hover { color:white; background:none }
+  .chapter img { width:100%; height:100%; object-fit:cover; object-position:center; min-height:0; mask-image:linear-gradient(90deg,transparent,#000 27%) }
+  .chapter-sell { grid-template-columns:minmax(0,1.32fr) minmax(0,1fr) }
+  .chapter-sell .chapter-copy { grid-column:2; grid-row:1; padding-left:27px }
+  .chapter-sell img { grid-column:1; grid-row:1; mask-image:linear-gradient(270deg,transparent,#000 27%) }
+  .launch-finale {
+    isolation:isolate; position:relative; text-align:center; display:grid; justify-items:center; gap:23px;
+    padding:clamp(81px,11vw,162px) 22px; overflow:hidden;
+    background:radial-gradient(ellipse at 50% 17%,#125861 0%,#07313d 40%,#051d28 74%);
+    border-top:1px solid var(--launch-stroke)
+  }
+  .launch-finale p { max-width:47ch }
+  .token-motion { display:flex; gap:9px; margin-bottom:8px }
+  .token-motion span { width:clamp(25px,6.6vw,47px); height:clamp(30px,7.5vw,54px); display:grid; place-items:center; border-radius:9px; border:1px solid #98f9e558; background:#8fffe010; box-shadow:inset 0 1px #d5ffff29 }
+  .token-motion span::after { content:""; border-radius:50%; width:7px; height:7px; background:#90f4df; box-shadow:0 0 15px #73f5cd; animation:token-signal 3.5s ease-in-out both }
+  .token-motion span:nth-child(2)::after { animation-delay:.15s }
+  .token-motion span:nth-child(3)::after { animation-delay:.30s }
+  .token-motion span:nth-child(4)::after { animation-delay:.45s }
+  .token-motion span:nth-child(5)::after { animation-delay:.60s }
+  .token-motion span:nth-child(6)::after { animation-delay:.75s }
+  .product-workspace { border-radius:16px; background:#072a36 }
+  .product-workspace .side h2 { letter-spacing:-.065em }
+  .product-workspace .stage { background:radial-gradient(ellipse at 50% 43%,#17636b 0%,#0b3a47 38%,#041e28 77%) }
+  @keyframes token-signal { 0%,24%,100% { opacity:.57 } 10% { opacity:1; transform:scale(1.25) } }
+  @keyframes unveil-hardware { from { opacity:.55; transform:translateY(14px) scale(1.025) } to { opacity:1; transform:none } }
+}
+@media screen and (max-width:760px) {
+  .top .wrap { width:calc(100% - 28px) }
+  .top-inner { min-height:61px }
+  .launch-brand { font-size:.96rem; gap:7px }
+  .top-tools .top-demo { padding-inline:12px }
+  .top-tools a { font-size:.75rem }
+  .launch-shell { width:calc(100% - 36px) }
+  .launch-hero { min-height:clamp(630px,110vw,785px) }
+  .hero-type { padding-top:59px }
+  .hero-type h1 { font-size:clamp(2.8rem,8.7vw,4.75rem) }
+  .hero-type p { max-width:30ch; margin:20px auto }
+  .launch-shot { height:62% }
+  .launch-shot img { align-self:end; height:auto; margin-bottom:36px; mask-image:linear-gradient(180deg,transparent,#000 17%,#000 91%,transparent) }
+  .launch-shot::after { background:linear-gradient(180deg,#041720,transparent 23%,transparent 84%,#041720) }
+  .chapter-intro { grid-template-columns:1fr; gap:15px }
+  .chapter-intro p { max-width:35ch }
+  .chapter,.chapter-sell { grid-template-columns:1fr; min-height:0; border-radius:16px }
+  .chapter .chapter-copy { grid-column:1; grid-row:1; padding:28px 23px 0 }
+  .chapter-role { margin-bottom:15px }
+  .chapter .launch-link.btn { min-height:44px }
+  .chapter img,.chapter-sell img { grid-column:1; grid-row:2; aspect-ratio:1.49; height:auto; mask-image:linear-gradient(0deg,#000 71%,transparent) }
+}
+@media screen and (max-width:375px) {
+  .top-tools a { display:none }
+  .top-inner { column-gap:4px }
+  .top-tools button { padding-inline:7px }
+  .launch-shot { height:52% }
+
+}
+@media (prefers-reduced-motion:reduce) {
+  html { scroll-behavior:auto }
+  .launch-shot img,.token-motion span::after { animation:none }
+}
+
+@media screen and (prefers-reduced-motion:no-preference) {
+  @supports (animation-timeline:view()) {
+    .chapter img { animation:chapter-lens linear both; animation-timeline:view(); animation-range:entry 5% cover 39% }
+    .token-motion span::after { animation-timeline:view(); animation-range:entry 5% cover 35% }
+    @keyframes chapter-lens { from { opacity:.68; transform:scale(1.055) } to { opacity:1; transform:none } }
+  }
+}
 </style>
 </head>
 <body>
 <header class="top"><div class="wrap top-inner">
-  <div class="brand"><span class="mark" id="mark" aria-hidden="true"></span>Pix Token</div>
+  <button type="button" class="brand launch-brand" data-action="intro" aria-label="Pix Token, início"><span class="mark" id="mark" aria-hidden="true"></span>Pix Token</button>
   <nav class="top-tools" aria-label="Navegação do produto" id="top-tools"></nav>
 </div></header>
 <main class="wrap" id="app" tabindex="-1"></main>
@@ -993,12 +1133,7 @@ function terminalKeys() {
     <button type="button" class="key" data-action="digit" data-value="0">0</button>
     <span></span></div>`;
 }
-function deviceArt() {
-  return `<figure class="product-visual" aria-hidden="true">
-    <img src="/assets/pix-hero.webp" alt="" width="1200" height="800" fetchpriority="high">
-  </figure>`;
-}
-const storageKey = 'pix-token:produto:v1';
+const storageKey = 'pix-token:produto:launch:v1';
 const merchant = 'Café do Parque';
 const demoId = '1234';
 const startingBalance = 425000;
@@ -1032,6 +1167,9 @@ function save() {
 }
 function navigate(view) {
   state.view = view;
+  if (location.hash === '#como-funciona' || location.hash === '#demonstracao') {
+    history.replaceState(history.state, '', location.pathname + location.search);
+  }
   message = '';
   save();
   render();
@@ -1105,26 +1243,48 @@ function confirmPayment() {
   navigate('paid');
 }
 function intro() {
-  return `<section class="hero" aria-labelledby="intro-title">
-    <div class="intro">
-      <p class="eyebrow">${icon('pix')} Demonstração do produto</p>
-      <h1 id="intro-title" tabindex="-1">Compre e venda <span class="hero-accent">com Pix Token</span></h1>
-      <p class="lead">O comprador gera um código no app bancário. O vendedor abre a cobrança na maquininha e recebe a confirmação do pagamento.</p>
-      <div class="actions">
-        ${button(icon('phone')+' Comprar com Pix Token','buyer')}
-        ${button(icon('reader')+' Vender com Pix Token','seller','alt')}
-      </div>
-      <p class="hint">Compra simulada no Café do Parque com valores e dados fictícios.</p>
+  return `<section class="launch-hero" aria-labelledby="intro-title">
+    <div class="hero-type">
+      <h1 id="intro-title" tabindex="-1"><span>Pix Token.</span><br>Do app à maquininha.</h1>
+      <p>Um código de seis dígitos para pagar com Pix na loja.</p>
+      ${button('Experimentar a demo '+icon('arrow'),'open-buyer','launch-cta')}
     </div>
-    ${deviceArt()}
+    <figure class="launch-shot">
+      <img src="/assets/pix-launch.webp" alt="Smartphone e maquininha Pix Token iluminados em azul-petróleo" width="1536" height="1024" fetchpriority="high">
+    </figure>
+    <a class="launch-scroll" href="#como-funciona">Como funciona <span aria-hidden="true">↓</span></a>
   </section>
-  <section class="overview" aria-label="Etapas do pagamento">
-    ${overviewCard('phone','Comprador','Gere um Pix Token no app bancário')}
-    ${overviewCard('reader','Vendedor','Crie a cobrança e informe o código na maquininha')}
-    ${overviewCard('check','Confirmação','Confira o pagamento e o comprovante')}
+  <section id="como-funciona" class="launch-chapters launch-shell" aria-labelledby="chapters-title">
+    <header class="chapter-intro">
+      <h2 id="chapters-title">Um código.<br><em>Dois lados da compra.</em></h2>
+      <p>Você define o limite no app. Na loja, o vendedor abre a cobrança e usa o token para receber.</p>
+    </header>
+    <article class="chapter chapter-buy">
+      <div class="chapter-copy">
+        <p class="chapter-role">${icon('phone')} Para quem compra</p>
+        <h3>Você define<br>o limite.</h3>
+        <p>Gere o código no app bancário e escolha por quanto tempo ele vale e quantas vezes pode ser usado.</p>
+        ${button('Comprar com Pix Token '+icon('arrow'),'buyer','launch-link')}
+      </div>
+      <img src="/assets/pix-launch-phone.webp" alt="Detalhe do smartphone em titânio escuro" width="1536" height="1024" loading="lazy" decoding="async">
+    </article>
+    <article class="chapter chapter-sell">
+      <div class="chapter-copy">
+        <p class="chapter-role">${icon('reader')} Para quem vende</p>
+        <h3>Confira o valor.<br>Confirme a venda.</h3>
+        <p>Crie a cobrança na maquininha, informe o código do comprador e confira o comprovante na própria tela.</p>
+        ${button('Vender com Pix Token '+icon('arrow'),'seller','launch-link')}
+      </div>
+      <img src="/assets/pix-launch-terminal.webp" alt="Detalhe da tela de vidro e das teclas da maquininha" width="1536" height="1024" loading="lazy" decoding="async">
+    </article>
+  </section>
+  <section id="demonstracao" class="launch-finale" aria-labelledby="finale-title">
+    <div class="token-motion" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    <h2 id="finale-title">Experimente<br>uma compra completa.</h2>
+    <p>Gere o código, pague na maquininha e veja o comprovante. A demonstração usa dados e valores fictícios.</p>
+    ${button('Iniciar demonstração '+icon('arrow'),'open-buyer','launch-cta')}
   </section>`;
 }
-
 function buyerContent() {
   if (state.view === 'token' && state.token) {
     const code = state.token.code;
@@ -1236,18 +1396,19 @@ function workspace() {
 function render({focus=true} = {}) {
   app.dataset.view = state.view;
   const viewingBuyer = ['buyer','token'].includes(state.view);
-  const links = [
-    ['Início','intro',state.view === 'intro'],
-    ['Comprar','open-buyer',viewingBuyer],
-    ['Vender','seller',!viewingBuyer && state.view !== 'intro']
-  ];
-  topTools.innerHTML = links.map(([label,target,active])=>
-    `<button type="button" data-action="${target}" ${active ? 'aria-current="page"' : ''}>${label}</button>`
-  ).join('');
+  topTools.innerHTML = state.view === 'intro'
+    ? `<a href="#como-funciona">Como funciona</a>${button('Experimentar','open-buyer','top-demo')}`
+    : [['Início','intro',false],['Comprar','open-buyer',viewingBuyer],['Vender','seller',!viewingBuyer]].map(([label,target,active])=>
+      `<button type="button" data-action="${target}" ${active ? 'aria-current="page"' : ''}>${label}</button>`
+    ).join('');
   app.innerHTML = state.view === 'intro' ? intro() : workspace();
   if (focus) {
     const title = document.querySelector('#device-title, #intro-title') || app;
     title.focus({preventScroll:true});
+    if (state.view === 'intro') {
+      window.scrollTo({top:0,behavior:'instant'});
+      return;
+    }
     title.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
   }
 }
